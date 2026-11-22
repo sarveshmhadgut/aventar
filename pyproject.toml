@@ -1,0 +1,63 @@
+[project]
+name = "corrective-rag"
+version = "0.1.0"
+description = "Production-grade Corrective RAG (CRAG) system built with LangGraph, Google Gemini, ChromaDB, and DDGS."
+readme = "README.md"
+requires-python = ">=3.14, <=3.15"
+dependencies = [
+    "ddgs>=9.16.1",
+    "dill>=0.3.9",
+    "duckduckgo-search>=8.1.1",
+    "langchain>=1.4.4",
+    "langchain-chroma>=1.1.0",
+    "langchain-community>=0.4.2",
+    "langchain-core>=1.6.9",
+    "langchain-google-genai>=4.4.0",
+    "langgraph>=1.2.14",
+    "numpy>=2.4.0",
+    "pandas>=3.0.0",
+    "pydantic>=2.14.0",
+    "pymupdf>=2.1.0",
+    "pypdf>=6.20.0",
+    "python-dotenv>=1.2.4",
+    "pyyaml>=6.0.2",
+    "rich>=14.3.0",
+    "termcolor>=3.3.0",
+]
+
+[dependency-groups]
+dev = [
+    "mypy>=1.15.0",
+    "pytest>=9.2.0",
+    "ruff>=0.9.0",
+]
+
+[tool.ruff]
+target-version = "py314"
+line-length = 120
+
+[tool.ruff.lint]
+select = [
+    "E",    # pycodestyle errors
+    "W",    # pycodestyle warnings
+    "F",    # Pyflakes
+    "I",    # isort
+    "UP",   # pyupgrade
+]
+ignore = [
+    "E402", # Module level import not at top of file (dynamic sys.path root resolution required for standalone execution)
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["src"]
+
+[tool.mypy]
+explicit_package_bases = true
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+filterwarnings = [
+    "ignore::DeprecationWarning",
+    "ignore::pytest.PytestRemovedIn10Warning",
+]

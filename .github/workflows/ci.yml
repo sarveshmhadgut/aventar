@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version-file: ".python-version"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --all-extras --dev
+
+      - name: Check code formatting (ruff)
+        run: uvx ruff format --check src/ tests/ main.py
+
+      - name: Check import sorting (ruff)
+        run: uvx ruff check --select I src/ tests/ main.py
+
+      - name: Lint code (ruff)
+        run: uvx ruff check src/ tests/ main.py
+
+      - name: Type check (mypy)
+        run: uvx mypy src --explicit-package-bases --ignore-missing-imports
+
+      - name: Run tests (pytest)
+        env:
+          GOOGLE_API_KEY: "goofy-ahh-google-key"
+          LANGCHAIN_API_KEY: "goofy-ahh-langchain-key"
+        run: uv run pytest tests
+
+      - name: Verify Python bytecode compilation
+        run: python3 -m compileall -q src/ tests/ main.py
