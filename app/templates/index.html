@@ -1,0 +1,2050 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="dark">
+    <meta name="description" content="Corrective RAG Engine">
+    <title>Aventar</title>
+    <link rel="stylesheet" href="/static/css/style.css?v={{ css_version }}">
+    <!-- Pinned Marked.js with Subresource Integrity (SRI) -->
+    <script nonce="{{ csp_nonce }}"
+        src="https://cdn.jsdelivr.net/npm/marked@18.3.0/lib/marked.umd.js"
+        integrity="sha384-hH4NOxDIQY57RnVrD2fqqLH/RL4DK2iPPnw/nHh2KuepyxA6z62hUUPNnuXf6AMX"
+        crossorigin="anonymous"></script>
+</head>
+
+<body>
+    <div class="canvas-halftone" aria-hidden="true">
+        <canvas id="gemini-halftone-canvas" class="gemini-halftone-canvas"></canvas>
+    </div>
+    <div class="app-wrapper">
+
+        <!-- Application Header -->
+        <header>
+            <div class="header-blur" aria-hidden="true">
+                <span></span>
+                <span></span>
+                <span></span>
+                <span></span>
+                <span></span>
+                <span></span>
+            </div>
+            <div class="brand-section">
+                <h1 class="brand-title">
+                    <span class="accent"> Aventar </span>
+                </h1>
+                <div class="system-status">RAG ENGINE OPERATIONAL </div>
+            </div>
+            <div class="meta-info" aria-label="Engine configuration summary">
+                <div>LLM MODEL: <span class="meta-val" id="header-model-val">{{ default_model }}</span></div>
+                <div>VECTOR DB: <span class="meta-val">ChromaDB</span></div>
+                <div>WEB TOOL: <span class="meta-val">DuckDuckGo</span></div>
+            </div>
+        </header>
+
+        <!-- Main Grid Layout -->
+        <div class="main-layout" id="main-layout">
+
+            <!-- Left Sidebar: Configuration & Ingest Panels -->
+            <aside class="sidebar sidebar-left" id="sidebar-left" aria-label="Pipeline controls and document inventory">
+                <!-- Configuration Panel -->
+                <section class="panel panel--config" aria-labelledby="config-heading">
+                    <div class="panel-inner">
+                        <div class="panel-halftone" aria-hidden="true"></div>
+                        <div class="panel-header">
+                            <h2 class="panel-title" id="config-heading">
+                                <svg class="glyph-icon glyph-heading" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4.5h3"/><path d="M8.5 4.5h5"/><circle cx="7" cy="4.5" r="1.5"/><path d="M2.5 11.5h6"/><path d="M11.5 11.5h2"/><circle cx="10" cy="11.5" r="1.5"/></svg>
+                                <span>Configuration</span>
+                            </h2>
+                        </div>
+
+                        <div class="panel-body" id="sidebar-body">
+                            <!-- Model & Generation -->
+                            <div class="config-section">
+                                <div class="config-section-label">Model &amp; Generation</div>
+                                <div class="param-group param-group--inline">
+                                    <div class="param-header">
+                                        <span class="tooltip-group">
+                                            <label for="llm-model-select" tabindex="0" aria-describedby="model-tooltip">LLM Model</label>
+                                            <span id="model-tooltip" class="tooltip-bubble" role="tooltip">Gemini model used for query rewriting, grading, refinement, and synthesis.</span>
+                                        </span>
+                                    </div>
+                                    <div class="model-effort-row">
+                                        <select id="llm-model-select" name="model" class="config-select" data-default="{{ default_model }}">
+                                            {% for model_name in available_models %}
+                                            <option value="{{ model_name }}" {% if model_name == default_model %}selected{% endif %}>{{ model_name }}</option>
+                                            {% endfor %}
+                                        </select>
+                                        <select id="llm-effort-select" name="thinking_level" class="config-select config-select--compact" aria-label="Thinking effort" data-default="{{ default_effort }}">
+                                            {% for effort in available_efforts %}
+                                            <option value="{{ effort }}" {% if effort == default_effort %}selected{% endif %}>{{ effort }}</option>
+                                            {% endfor %}
+                                        </select>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Retrieval & Routing -->
+                            <div class="config-section">
+                                <div class="config-section-label">Retrieval &amp; Routing</div>
+
+                                <!-- Retrieval Top-K -->
+                                <div class="param-group param-group--inline">
+                                    <div class="param-header">
+                                        <span class="tooltip-group">
+                                            <label for="retrieval-k-slider" tabindex="0" aria-describedby="retrieval-k-tooltip">Retrieval Top-K</label>
+                                            <span id="retrieval-k-tooltip" class="tooltip-bubble" role="tooltip">Number of top similarity chunks fetched from ChromaDB per query.</span>
+                                        </span>
+                                    </div>
+                                    <input type="range" id="retrieval-k-slider" min="1" max="15" step="1"
+                                        value="{{ default_retrieval_k }}" data-default="{{ default_retrieval_k }}"
+                                        aria-label="Retrieval Top-K" aria-valuemin="1" aria-valuemax="15" aria-valuenow="{{ default_retrieval_k }}">
+                                    <span class="param-value-badge" id="retrieval-k-val">{{ default_retrieval_k }}</span>
+                                </div>
+
+                                <!-- Hit Min Threshold -->
+                                <div class="param-group param-group--inline">
+                                    <div class="param-header">
+                                        <span class="tooltip-group">
+                                            <label for="hit-threshold-slider" tabindex="0" aria-describedby="hit-tooltip">Hit Min</label>
+                                            <span id="hit-tooltip" class="tooltip-bubble" role="tooltip">Score &ge; 7.5 routes directly to answer generation.</span>
+                                        </span>
+                                    </div>
+                                    <input type="range" id="hit-threshold-slider" min="0" max="10" step="0.1"
+                                        value="{{ hit_min_threshold }}" data-default="{{ hit_min_threshold }}"
+                                        aria-label="Hit Minimum Threshold" aria-valuemin="0" aria-valuemax="10" aria-valuenow="{{ hit_min_threshold }}">
+                                    <span class="param-value-badge" id="hit-threshold-val">{{ hit_min_threshold }}</span>
+                                </div>
+
+                                <!-- Miss Max Threshold -->
+                                <div class="param-group param-group--inline">
+                                    <div class="param-header">
+                                        <span class="tooltip-group">
+                                            <label for="miss-threshold-slider" tabindex="0" aria-describedby="miss-tooltip">Miss Max</label>
+                                            <span id="miss-tooltip" class="tooltip-bubble" role="tooltip">Score &le; 3.5 triggers web search query rewriting.</span>
+                                        </span>
+                                    </div>
+                                    <input type="range" id="miss-threshold-slider" min="0" max="10" step="0.1"
+                                        value="{{ miss_max_threshold }}" data-default="{{ miss_max_threshold }}"
+                                        aria-label="Miss Maximum Threshold" aria-valuemin="0" aria-valuemax="10" aria-valuenow="{{ miss_max_threshold }}">
+                                    <span class="param-value-badge" id="miss-threshold-val">{{ miss_max_threshold }}</span>
+                                </div>
+
+
+                            </div>
+
+                            <!-- Document Indexing -->
+                            <div class="config-section">
+                                <div class="config-section-label">Document Indexing</div>
+                                <div class="param-group param-group--inline">
+                                    <div class="param-header">
+                                        <span class="tooltip-group">
+                                            <label for="chunk-size-input" tabindex="0" aria-describedby="chunk-size-tooltip">Chunk Size</label>
+                                            <span id="chunk-size-tooltip" class="tooltip-bubble" role="tooltip">Max characters per PDF split used during upload or reindex.</span>
+                                        </span>
+                                    </div>
+                                    <input type="number" id="chunk-size-input" name="chunk_size" class="config-number-input"
+                                        min="100" max="8000" step="50" value="{{ default_chunk_size }}" data-default="{{ default_chunk_size }}"
+                                        inputmode="numeric" aria-label="Chunk Size">
+                                </div>
+
+                                <div class="param-group param-group--inline">
+                                    <div class="param-header">
+                                        <span class="tooltip-group">
+                                            <label for="chunk-overlap-input" tabindex="0" aria-describedby="chunk-overlap-tooltip">Overlap</label>
+                                            <span id="chunk-overlap-tooltip" class="tooltip-bubble" role="tooltip">Overlapping characters retained between adjacent splits (&lt; Chunk Size).</span>
+                                        </span>
+                                    </div>
+                                    <input type="number" id="chunk-overlap-input" name="chunk_overlap" class="config-number-input"
+                                        min="0" max="2000" step="25" value="{{ default_chunk_overlap }}" data-default="{{ default_chunk_overlap }}"
+                                        inputmode="numeric" aria-label="Chunk Overlap">
+                                </div>
+                            </div>
+
+                            <div class="config-actions-row">
+                                <button type="button" id="reset-params-btn" class="btn-secondary" title="Reset default parameters">
+                                    <span class="btn-halftone" aria-hidden="true"></span>
+                                    <svg class="glyph-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 7A5.5 5.5 0 1 1 4 11.8"/><path d="M2.5 3.5V7H6"/></svg>
+                                    <span class="btn-label">Reset</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Ingest Documents Panel -->
+                <section class="panel panel--ingest" id="ingest-panel" aria-labelledby="ingest-heading">
+                    <div class="panel-inner">
+                        <div class="panel-halftone" aria-hidden="true"></div>
+                        <div class="panel-header">
+                            <h2 class="panel-title" id="ingest-heading">
+                                <svg class="glyph-icon glyph-heading" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4.5A1.5 1.5 0 0 1 4 3h2.3l1.2 1.5H12A1.5 1.5 0 0 1 13.5 6v6A1.5 1.5 0 0 1 12 13.5H4A1.5 1.5 0 0 1 2.5 12V4.5Z"/><path d="M8 10.5V7"/><path d="M6.5 8.5L8 7l1.5 1.5"/></svg>
+                                <span>Ingest Documents</span>
+                            </h2>
+                        </div>
+
+                        <div class="ingest-body">
+                            <form id="upload-form" enctype="multipart/form-data">
+                                <label class="upload-dropzone" id="drop-zone" tabindex="0" role="button" aria-label="Drop PDF files or press Enter to upload">
+                                    <span class="panel-halftone" aria-hidden="true"></span>
+                                    <span class="btn-halftone" aria-hidden="true"></span>
+                                    <input type="file" name="file" accept=".pdf" class="is-hidden" id="pdf-file-input">
+                                    <div class="upload-crosshair" aria-hidden="true"></div>
+                                    <div class="upload-label" id="upload-label-text">Select / Drop PDF</div>
+                                    <div class="upload-sub" id="upload-sub-text">Add to Vector Store</div>
+                                </label>
+
+                                <button type="submit" id="upload-btn" class="btn-secondary upload-submit-btn is-hidden">
+                                    <span class="btn-halftone" aria-hidden="true"></span>
+                                    <span id="upload-btn-text">Ingest to Database</span>
+                                    <span id="upload-btn-spinner" class="spinner is-hidden" aria-hidden="true"></span>
+                                </button>
+                            </form>
+
+                            <div id="upload-status-msg" class="stepper-bar is-hidden" role="status" aria-live="polite">
+                                <span class="panel-halftone" aria-hidden="true"></span>
+                                <progress class="stepper-progress" aria-label="Ingestion progress"></progress>
+                                <div class="stepper-header">
+                                    <div class="stepper-active-node">
+                                        <span id="upload-status-spinner" class="spinner" aria-hidden="true"></span>
+                                        <span id="upload-status-text" class="stepper-status-label"></span>
+                                    </div>
+                                    <div id="upload-status-clock" class="stepper-clock">
+                                        <span>ELAPSED:</span>
+                                        <span id="upload-status-timer">0.0s</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Indexed Documents Inventory -->
+                            <div id="indexed-docs-list" class="indexed-docs-list">
+                                <span class="empty-state">Loading document inventory...</span>
+                            </div>
+
+                            <!-- Ingest Management Controls -->
+                            <div class="ingest-actions-row">
+                                <button type="button" id="reindex-docs-btn" class="btn-secondary btn-reindex" title="Re-ingest all documents and rebuild index">
+                                    <span class="btn-halftone" aria-hidden="true"></span>
+                                    <svg class="glyph-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.5 2.5L13.5 4.5L11.5 6.5"/><path d="M2.5 7.5V6.5C2.5 5.4 3.4 4.5 4.5 4.5H13.5"/><path d="M4.5 13.5L2.5 11.5L4.5 9.5"/><path d="M13.5 8.5V9.5C13.5 10.6 12.6 11.5 11.5 11.5H2.5"/></svg>
+                                    <span class="btn-label">Reindex</span>
+                                </button>
+                                <button type="button" id="refresh-docs-btn" class="btn-secondary btn-refresh" title="Refresh document inventory">
+                                    <span class="btn-halftone" aria-hidden="true"></span>
+                                    <svg class="glyph-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 8a5.5 5.5 0 1 1-1.35-3.6"/><path d="M13.5 2.5v3h-3"/></svg>
+                                    <span class="btn-label">Refresh</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+            </aside>
+
+            <!-- Main Content: Execution Results & Bottom Chat Composer -->
+            <main class="content-area">
+
+                <!-- Results Output Container -->
+                <section id="results-container" class="results-container is-hidden" aria-labelledby="results-heading">
+                    <h2 id="results-heading" class="visually-hidden">Execution Results</h2>
+
+                    <!-- Metrics Grid -->
+                    <div class="metrics-grid">
+                        <div class="metric-card">
+                            <span class="panel-halftone" aria-hidden="true"></span>
+                            <span class="metric-label">Retrieved Chunks</span>
+                            <span class="metric-value" id="metric-total">0</span>
+                        </div>
+                        <div class="metric-card">
+                            <span class="panel-halftone" aria-hidden="true"></span>
+                            <span class="metric-label">Hits</span>
+                            <span class="metric-value" id="metric-hits">0</span>
+                        </div>
+                        <div class="metric-card">
+                            <span class="panel-halftone" aria-hidden="true"></span>
+                            <span class="metric-label">Ambiguous</span>
+                            <span class="metric-value" id="metric-ambiguous">0</span>
+                        </div>
+                        <div class="metric-card">
+                            <span class="panel-halftone" aria-hidden="true"></span>
+                            <span class="metric-label">Misses</span>
+                            <span class="metric-value" id="metric-misses">0</span>
+                        </div>
+                    </div>
+
+                    <!-- 1. Generated Response (Featured - Expanded by default) -->
+                    <section class="accordion-section accordion-section--featured" id="section-response">
+                        <div class="accordion-section-inner">
+                            <span class="panel-halftone" aria-hidden="true"></span>
+                            <h3 class="accordion-heading">
+                                <button type="button" class="accordion-trigger" aria-expanded="true" data-section-target="section-response">
+                                    <span class="btn-halftone" aria-hidden="true"></span>
+                                    <span class="accordion-title">
+                                        <svg class="glyph-icon glyph-heading" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2l1.2 3.3L12.5 6.5 9.2 7.7 8 11l-1.2-3.3L3.5 6.5l3.3-1.2L8 2Z"/><path d="M12.5 10.5l.6 1.4 1.4.6-1.4.6-.6 1.4-.6-1.4-1.4-.6 1.4-.6.6-1.4Z"/></svg>
+                                        <span>// GENERATED RESPONSE</span>
+                                    </span>
+                                    <span class="accordion-meta">
+                                        <span class="accordion-chevron"><svg class="glyph-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg></span>
+                                    </span>
+                                </button>
+                            </h3>
+                            <div class="accordion-panel" id="panel-response">
+                                <div class="accordion-panel-inner">
+                                    <div class="raw-context-block">
+                                        <div id="response-content" class="markdown-body"></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- 2. Rewritten RAG Query -->
+                    <section class="accordion-section" id="section-rewritten-rag">
+                        <div class="accordion-section-inner">
+                            <span class="panel-halftone" aria-hidden="true"></span>
+                            <h3 class="accordion-heading">
+                                <button type="button" class="accordion-trigger" aria-expanded="false" data-section-target="section-rewritten-rag">
+                                    <span class="btn-halftone" aria-hidden="true"></span>
+                                    <span class="accordion-title">
+                                        <svg class="glyph-icon glyph-heading" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7" cy="7" r="4.25"/><path d="M10.2 10.2L13.5 13.5"/></svg>
+                                        <span>// REWRITTEN RAG QUERY</span>
+                                    </span>
+                                    <span class="accordion-meta">
+                                        <span class="accordion-chevron"><svg class="glyph-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg></span>
+                                    </span>
+                                </button>
+                            </h3>
+                            <div class="accordion-panel" id="panel-rewritten-rag" hidden="until-found">
+                                <div class="accordion-panel-inner">
+                                    <div id="rewritten-rag-content" class="raw-context-block"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- 3. Document Evaluation Table -->
+                    <section class="accordion-section" id="section-doc-eval">
+                        <div class="accordion-section-inner">
+                            <span class="panel-halftone" aria-hidden="true"></span>
+                            <h3 class="accordion-heading">
+                                <button type="button" class="accordion-trigger" aria-expanded="false" data-section-target="section-doc-eval">
+                                    <span class="btn-halftone" aria-hidden="true"></span>
+                                    <span class="accordion-title">
+                                        <svg class="glyph-icon glyph-heading" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5L2.5 5.5 8 8.5l5.5-3L8 2.5Z"/><path d="M2.5 8.2L8 11.2l5.5-3"/><path d="M2.5 10.9L8 13.9l5.5-3"/></svg>
+                                        <span>// RETRIEVED DOCUMENT CHUNKS</span>
+                                    </span>
+                                    <span class="accordion-meta">
+                                        <span class="accordion-chevron"><svg class="glyph-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg></span>
+                                    </span>
+                                </button>
+                            </h3>
+                            <div class="accordion-panel accordion-panel--flush" id="panel-doc-eval" hidden="until-found">
+                                <div class="table-scroller">
+                                    <table class="eval-table">
+                                        <caption class="visually-hidden">Evaluated document chunks and rubric scores</caption>
+                                        <thead>
+                                            <tr>
+                                                <th scope="col" class="col-index">#</th>
+                                                <th scope="col" class="col-source">Source Metadata</th>
+                                                <th scope="col" class="col-preview">Content Preview</th>
+                                                <th scope="col" class="col-score">Rubric Score</th>
+                                                <th scope="col" class="col-grade">Grade</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="doc-eval-tbody"></tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- 4. RAG Context -->
+                    <section class="accordion-section" id="section-rag-context">
+                        <div class="accordion-section-inner">
+                            <span class="panel-halftone" aria-hidden="true"></span>
+                            <h3 class="accordion-heading">
+                                <button type="button" class="accordion-trigger" aria-expanded="false" data-section-target="section-rag-context">
+                                    <span class="btn-halftone" aria-hidden="true"></span>
+                                    <span class="accordion-title">
+                                        <svg class="glyph-icon glyph-heading" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="8" cy="4" rx="5" ry="2"/><path d="M3 4v4c0 1.1 2.24 2 5 2s5-.9 5-2V4"/><path d="M3 8v4c0 1.1 2.24 2 5 2s5-.9 5-2V8"/></svg>
+                                        <span>// RAG CONTEXT</span>
+                                    </span>
+                                    <span class="accordion-meta">
+                                        <span class="accordion-chevron"><svg class="glyph-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg></span>
+                                    </span>
+                                </button>
+                            </h3>
+                            <div class="accordion-panel" id="panel-rag-context" hidden="until-found">
+                                <div class="accordion-panel-inner">
+                                    <div id="rag-context-content" class="raw-context-block"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- 5. Rewritten Web Query -->
+                    <section class="accordion-section" id="section-rewritten-web">
+                        <div class="accordion-section-inner">
+                            <span class="panel-halftone" aria-hidden="true"></span>
+                            <h3 class="accordion-heading">
+                                <button type="button" class="accordion-trigger" aria-expanded="false" data-section-target="section-rewritten-web">
+                                    <span class="btn-halftone" aria-hidden="true"></span>
+                                    <span class="accordion-title">
+                                        <svg class="glyph-icon glyph-heading" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="5.5"/><path d="M2.5 8h11"/><path d="M8 2.5a8.5 8.5 0 0 1 0 11 8.5 8.5 0 0 1 0-11Z"/></svg>
+                                        <span>// REWRITTEN WEB QUERY</span>
+                                    </span>
+                                    <span class="accordion-meta">
+                                        <span class="accordion-chevron"><svg class="glyph-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg></span>
+                                    </span>
+                                </button>
+                            </h3>
+                            <div class="accordion-panel" id="panel-rewritten-web" hidden="until-found">
+                                <div class="accordion-panel-inner">
+                                    <div id="rewritten-web-content" class="raw-context-block"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- 6. Web Search Context -->
+                    <section class="accordion-section" id="section-web-context">
+                        <div class="accordion-section-inner">
+                            <span class="panel-halftone" aria-hidden="true"></span>
+                            <h3 class="accordion-heading">
+                                <button type="button" class="accordion-trigger" aria-expanded="false" data-section-target="section-web-context">
+                                    <span class="btn-halftone" aria-hidden="true"></span>
+                                    <span class="accordion-title">
+                                        <svg class="glyph-icon glyph-heading" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M2.5 7h9"/><path d="M7 2.5a6.5 6.5 0 0 1 0 9 6.5 6.5 0 0 1 0-9Z"/><path d="M10.5 10.5L13.5 13.5"/></svg>
+                                        <span>// WEB SEARCH CONTEXT</span>
+                                    </span>
+                                    <span class="accordion-meta">
+                                        <span class="accordion-chevron"><svg class="glyph-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg></span>
+                                    </span>
+                                </button>
+                            </h3>
+                            <div class="accordion-panel" id="panel-web-context" hidden="until-found">
+                                <div class="accordion-panel-inner">
+                                    <div id="web-context-content" class="raw-context-block"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- 7. Refined Context -->
+                    <section class="accordion-section" id="section-refined-context">
+                        <div class="accordion-section-inner">
+                            <span class="panel-halftone" aria-hidden="true"></span>
+                            <h3 class="accordion-heading">
+                                <button type="button" class="accordion-trigger" aria-expanded="false" data-section-target="section-refined-context">
+                                    <span class="btn-halftone" aria-hidden="true"></span>
+                                    <span class="accordion-title">
+                                        <svg class="glyph-icon glyph-heading" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 3.5h11l-4.2 5v4l-2.6-1.3V8.5l-4.2-5Z"/></svg>
+                                        <span>// REFINED CONTEXT</span>
+                                    </span>
+                                    <span class="accordion-meta">
+                                        <span class="accordion-chevron"><svg class="glyph-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg></span>
+                                    </span>
+                                </button>
+                            </h3>
+                            <div class="accordion-panel" id="panel-refined-context" hidden="until-found">
+                                <div class="accordion-panel-inner">
+                                    <div id="refined-context-content" class="raw-context-block"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
+                </section>
+
+                <!-- Sticky Bottom Dock: Results Controls + Chatbot-Style Query Composer -->
+                <div class="composer-dock">
+                    <div class="results-controls">
+                        <button type="button" class="btn-secondary" id="toggle-all-btn" aria-expanded="true" title="Collapse all output sections">
+                            <span class="btn-halftone" aria-hidden="true"></span>
+                            <svg class="glyph-icon toggle-all-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 4.5L8 8L11.5 4.5"/><path d="M4.5 8.5L8 12L11.5 8.5"/></svg>
+                            <span class="btn-label">Collapse All</span>
+                        </button>
+                        <div class="results-telemetry">
+                            <span class="badge badge--cache is-hidden" id="res-badge-cache">CACHE HIT</span>
+                            <span class="badge badge--telemetry is-hidden" id="res-badge-route">ROUTE</span>
+                            <span class="badge badge--telemetry" id="res-badge-latency">
+                                <svg class="glyph-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="5.5"/><path d="M8 5v3l2 1.25"/></svg>
+                                <span class="badge-text">0.0s</span>
+                            </span>
+                        </div>
+                    </div>
+
+                    <form id="crag-form" class="chat-composer">
+                        <label for="query-input" class="visually-hidden">Query Input</label>
+                        <div class="query-input-wrap" id="query-input-wrap">
+                            <span class="panel-halftone" aria-hidden="true"></span>
+                            <textarea id="query-input" class="query-textarea" rows="1"
+                                placeholder="Enter query to analyze with Corrective RAG (e.g., How does RLHF work?)..."
+                                required>How does Reinforcement Learning from Human Feedback (RLHF) work?</textarea>
+                        </div>
+                        <button type="submit" id="submit-btn" class="btn-primary">
+                            <span class="btn-halftone" aria-hidden="true"></span>
+                            <svg id="btn-stop-icon" class="glyph-icon btn-stop-icon is-hidden" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="3.5" y="3.5" width="9" height="9" rx="1.5"/></svg>
+                            <span id="btn-text">GENERATE RESPONSE</span>
+                            <span id="btn-timer" class="btn-timer is-hidden" aria-hidden="true">0.0s</span>
+                            <span id="btn-spinner" class="spinner is-hidden" aria-hidden="true"></span>
+                        </button>
+                    </form>
+                </div>
+
+            </main>
+        </div>
+
+    </div>
+
+    <!-- Anchored In-Display Confirmation Popover -->
+    <div id="system-confirm-popover" class="confirm-popover" popover="auto" role="alertdialog" aria-modal="false" aria-labelledby="dialog-title" aria-describedby="dialog-message">
+        <div class="dialog-inner">
+            <div class="panel-halftone" aria-hidden="true"></div>
+            <div class="dialog-header">
+                <div class="dialog-tag" id="dialog-tag">// SYSTEM VERIFICATION</div>
+                <button type="button" class="dialog-close" id="dialog-close-btn" title="Close confirmation" aria-label="Close confirmation">
+                    <svg class="glyph-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4l8 8"/><path d="M12 4l-8 8"/></svg>
+                </button>
+            </div>
+            <div class="dialog-body">
+                <h2 class="dialog-title" id="dialog-title">Confirm Action</h2>
+                <p class="dialog-message" id="dialog-message">Are you sure you wish to proceed?</p>
+                <div class="dialog-target is-hidden" id="dialog-target">
+                    <span class="dialog-target-icon">
+                        <svg class="glyph-icon glyph-pdf" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 2H4.5A1.5 1.5 0 0 0 3 3.5v9A1.5 1.5 0 0 0 4.5 14h7a1.5 1.5 0 0 0 1.5-1.5V5.5L9.5 2Z"/><path d="M9.5 2v3.5H13"/><path d="M5.5 8.5h5"/><path d="M5.5 11h3.5"/></svg>
+                    </span>
+                    <span class="dialog-target-name" id="dialog-target-name"></span>
+                </div>
+                <p class="dialog-subtext is-hidden" id="dialog-subtext"></p>
+            </div>
+            <div class="dialog-actions">
+                <button type="button" class="btn-dialog-cancel" id="dialog-cancel-btn">
+                    <span class="btn-halftone" aria-hidden="true"></span>
+                    <span class="btn-label">Abort</span>
+                </button>
+                <button type="button" class="btn-dialog-confirm" id="dialog-confirm-btn">
+                    <span class="btn-halftone" aria-hidden="true"></span>
+                    <span class="btn-label">Confirm</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <div id="a11y-announcer" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>
+
+    <!-- Client-side Controller Script -->
+    <script nonce="{{ csp_nonce }}">
+        const SVG_NS = 'http://www.w3.org/2000/svg';
+        const DOMPURIFY_URL = 'https://cdn.jsdelivr.net/npm/dompurify@3.5.0/dist/purify.min.js';
+        const DOMPURIFY_SRI = 'sha384-DOUwTXbuiiQxlONuue5N42674XXDfjIJ/LTPtJMZ2ZV1Ir4NRQ3OnM/yM505YQAc';
+        const SAFE_MARKDOWN_ELEMENTS = [
+            'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
+            'p', 'br', 'hr', 'ul', 'ol', 'li',
+            'blockquote', 'pre', 'code', 'strong', 'b', 'em', 'i', 'del', 's',
+            'a', 'table', 'thead', 'tbody', 'tr', 'th', 'td'
+        ];
+        const SAFE_MARKDOWN_ATTRS = ['href', 'title', 'class', 'align'];
+
+        let domPurifyPromise = null;
+        function loadDOMPurify() {
+            if (window.DOMPurify) return Promise.resolve(window.DOMPurify);
+            if (!domPurifyPromise) {
+                domPurifyPromise = new Promise((resolve, reject) => {
+                    const script = document.createElement('script');
+                    script.src = DOMPURIFY_URL;
+                    script.integrity = DOMPURIFY_SRI;
+                    script.crossOrigin = 'anonymous';
+                    script.onload = () => resolve(window.DOMPurify);
+                    script.onerror = () => reject(new Error('Failed to load HTML sanitizer'));
+                    document.head.appendChild(script);
+                });
+            }
+            return domPurifyPromise;
+        }
+
+        async function safeSetHTML(el, rawHtml) {
+            if ('setHTML' in Element.prototype) {
+                el.setHTML(rawHtml, {
+                    sanitizer: {
+                        elements: SAFE_MARKDOWN_ELEMENTS,
+                        attributes: SAFE_MARKDOWN_ATTRS,
+                    }
+                });
+                return;
+            }
+            try {
+                const purifier = await loadDOMPurify();
+                el.innerHTML = purifier.sanitize(rawHtml, {
+                    ALLOWED_TAGS: SAFE_MARKDOWN_ELEMENTS,
+                    ALLOWED_ATTR: SAFE_MARKDOWN_ATTRS,
+                    ALLOW_ARIA_ATTR: false,
+                    ALLOW_DATA_ATTR: false,
+                    KEEP_CONTENT: false,
+                });
+            } catch {
+                el.textContent = rawHtml;
+            }
+        }
+
+        function createSvgIcon(className, paths, viewBox = '0 0 16 16', strokeWidth = '1.5') {
+            const svg = document.createElementNS(SVG_NS, 'svg');
+            svg.setAttribute('class', className);
+            svg.setAttribute('viewBox', viewBox);
+            svg.setAttribute('fill', 'none');
+            svg.setAttribute('stroke', 'currentColor');
+            svg.setAttribute('stroke-width', strokeWidth);
+            svg.setAttribute('stroke-linecap', 'round');
+            svg.setAttribute('stroke-linejoin', 'round');
+            svg.setAttribute('aria-hidden', 'true');
+            paths.forEach((d) => {
+                const path = document.createElementNS(SVG_NS, 'path');
+                path.setAttribute('d', d);
+                svg.appendChild(path);
+            });
+            return svg;
+        }
+
+        function setEmptyState(container, message, isError = false) {
+            const span = document.createElement('span');
+            span.className = 'empty-state';
+            if (isError) span.style.color = 'var(--miss)';
+            span.textContent = message;
+            container.replaceChildren(span);
+        }
+
+        let timerInterval = null;
+        let startTime = 0;
+
+        // Elements
+        const form = document.getElementById('crag-form');
+        const queryInput = document.getElementById('query-input');
+        const submitBtn = document.getElementById('submit-btn');
+        const btnStopIcon = document.getElementById('btn-stop-icon');
+        const btnText = document.getElementById('btn-text');
+        const btnTimer = document.getElementById('btn-timer');
+        const btnSpinner = document.getElementById('btn-spinner');
+        const resetParamsBtn = document.getElementById('reset-params-btn');
+        const announcer = document.getElementById('a11y-announcer');
+
+        const resultsContainer = document.getElementById('results-container');
+
+        // Parameter elements
+        const llmModelSelect = document.getElementById('llm-model-select');
+        const llmEffortSelect = document.getElementById('llm-effort-select');
+        const chunkSizeInput = document.getElementById('chunk-size-input');
+        const chunkOverlapInput = document.getElementById('chunk-overlap-input');
+        const retrievalKSlider = document.getElementById('retrieval-k-slider');
+        const retrievalKVal = document.getElementById('retrieval-k-val');
+        const hitSlider = document.getElementById('hit-threshold-slider');
+        const hitVal = document.getElementById('hit-threshold-val');
+        const missSlider = document.getElementById('miss-threshold-slider');
+        const missVal = document.getElementById('miss-threshold-val');
+
+        const headerModelVal = document.getElementById('header-model-val');
+
+        function getNormalizedChunkParams() {
+            let chunkSize = parseInt(chunkSizeInput?.value || '1000', 10);
+            if (Number.isNaN(chunkSize)) chunkSize = 1000;
+            chunkSize = Math.min(8000, Math.max(100, chunkSize));
+
+            let chunkOverlap = parseInt(chunkOverlapInput?.value || '200', 10);
+            if (Number.isNaN(chunkOverlap)) chunkOverlap = 0;
+            chunkOverlap = Math.min(chunkSize - 1, Math.max(0, chunkOverlap));
+
+            return { chunkSize, chunkOverlap };
+        }
+
+        function syncHeaderModel() {
+            if (headerModelVal && llmModelSelect) {
+                headerModelVal.textContent = llmModelSelect.value;
+            }
+        }
+
+        // Document Inventory & Upload Elements
+        const uploadForm = document.getElementById('upload-form');
+        const pdfFileInput = document.getElementById('pdf-file-input');
+        const dropZone = document.getElementById('drop-zone');
+        const uploadLabelText = document.getElementById('upload-label-text');
+        const uploadSubText = document.getElementById('upload-sub-text');
+        const uploadBtn = document.getElementById('upload-btn');
+        const uploadBtnText = document.getElementById('upload-btn-text');
+        const uploadBtnSpinner = document.getElementById('upload-btn-spinner');
+        const uploadStatusMsg = document.getElementById('upload-status-msg');
+        const indexedDocsList = document.getElementById('indexed-docs-list');
+        const refreshDocsBtn = document.getElementById('refresh-docs-btn');
+
+        // Slider track styling
+        function getSliderProgressPercent(slider) {
+            const min = parseFloat(slider.min || '0');
+            const max = parseFloat(slider.max || '100');
+            const val = parseFloat(slider.value || '0');
+            if (max <= min) return 0;
+            return Math.min(100, Math.max(0, ((val - min) / (max - min)) * 100));
+        }
+
+        function updateSliderTracks() {
+            if (retrievalKSlider) {
+                retrievalKSlider.style.setProperty('--slider-progress', `${getSliderProgressPercent(retrievalKSlider)}%`);
+            }
+            hitSlider.style.setProperty('--slider-progress', `${getSliderProgressPercent(hitSlider)}%`);
+            missSlider.style.setProperty('--slider-progress', `${getSliderProgressPercent(missSlider)}%`);
+        }
+        updateSliderTracks();
+        syncHeaderModel();
+
+        if (llmModelSelect) {
+            llmModelSelect.addEventListener('change', syncHeaderModel);
+        }
+
+        // WCAG 1.4.13 Dismissible Tooltips (Escape key dismissal)
+        document.addEventListener('keydown', (e) => {
+            if (e.key !== 'Escape') return;
+            document.querySelectorAll('.tooltip-group:hover, .tooltip-group:focus-within').forEach((group) => {
+                group.classList.add('tooltip-dismissed');
+                const activeTrigger = group.querySelector('.tooltip-trigger, label');
+                if (activeTrigger && document.activeElement === activeTrigger) {
+                    activeTrigger.blur();
+                }
+            });
+        });
+        document.querySelectorAll('.tooltip-group').forEach((group) => {
+            group.addEventListener('mouseleave', () => group.classList.remove('tooltip-dismissed'));
+            group.addEventListener('focusout', () => group.classList.remove('tooltip-dismissed'));
+        });
+
+        if (chunkSizeInput) {
+            chunkSizeInput.addEventListener('blur', () => {
+                const { chunkSize, chunkOverlap } = getNormalizedChunkParams();
+                chunkSizeInput.value = String(chunkSize);
+                if (chunkOverlapInput) chunkOverlapInput.value = String(chunkOverlap);
+            });
+        }
+
+        if (chunkOverlapInput) {
+            chunkOverlapInput.addEventListener('blur', () => {
+                const { chunkOverlap } = getNormalizedChunkParams();
+                chunkOverlapInput.value = String(chunkOverlap);
+            });
+        }
+
+        if (retrievalKSlider && retrievalKVal) {
+            retrievalKSlider.addEventListener('input', (e) => {
+                const nextK = parseInt(e.target.value, 10);
+                retrievalKVal.textContent = String(nextK);
+                retrievalKSlider.setAttribute('aria-valuenow', String(nextK));
+                updateSliderTracks();
+            });
+        }
+
+        // Sync slider badges & tracks (enforce Miss Max < Hit Min)
+        hitSlider.addEventListener('input', (e) => {
+            const missValue = parseFloat(missSlider.value);
+            let nextHit = parseFloat(e.target.value);
+            if (nextHit <= missValue) {
+                nextHit = Math.min(10, Math.round((missValue + 0.1) * 10) / 10);
+                hitSlider.value = nextHit.toFixed(1);
+            }
+            hitVal.textContent = nextHit.toFixed(1);
+            hitSlider.setAttribute('aria-valuenow', hitSlider.value);
+            updateSliderTracks();
+        });
+        missSlider.addEventListener('input', (e) => {
+            const hitValue = parseFloat(hitSlider.value);
+            let nextMiss = parseFloat(e.target.value);
+            if (nextMiss >= hitValue) {
+                nextMiss = Math.max(0, Math.round((hitValue - 0.1) * 10) / 10);
+                missSlider.value = nextMiss.toFixed(1);
+            }
+            missVal.textContent = nextMiss.toFixed(1);
+            missSlider.setAttribute('aria-valuenow', missSlider.value);
+            updateSliderTracks();
+        });
+
+        // Accordion Disclosure & Collapse-by-Default Toggle All
+        const toggleAllBtn = document.getElementById('toggle-all-btn');
+        const outputSections = [
+            'section-response',
+            'section-rewritten-rag',
+            'section-doc-eval',
+            'section-rag-context',
+            'section-rewritten-web',
+            'section-web-context',
+            'section-refined-context'
+        ];
+
+        function isSectionExpanded(section) {
+            const panel = section?.querySelector('.accordion-panel');
+            return Boolean(panel && !panel.hasAttribute('hidden'));
+        }
+
+        function setSectionExpanded(section, expanded) {
+            if (!section) return;
+            const trigger = section.querySelector('.accordion-trigger');
+            const panel = section.querySelector('.accordion-panel');
+            if (!trigger || !panel) return;
+            if (expanded) {
+                panel.removeAttribute('hidden');
+            } else {
+                panel.setAttribute('hidden', 'until-found');
+            }
+            trigger.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+        }
+
+        function anySectionExpanded() {
+            return outputSections.some((id) => isSectionExpanded(document.getElementById(id)));
+        }
+
+        function syncToggleAllButton() {
+            if (!toggleAllBtn) return;
+            const anyOpen = anySectionExpanded();
+            const label = toggleAllBtn.querySelector('.btn-label');
+            if (label) {
+                label.textContent = anyOpen ? 'Collapse All' : 'Expand All';
+            }
+            toggleAllBtn.title = anyOpen ? 'Collapse all output sections' : 'Expand all output sections';
+            toggleAllBtn.setAttribute('aria-expanded', anyOpen ? 'true' : 'false');
+        }
+
+        document.querySelectorAll('.accordion-trigger').forEach((trigger) => {
+            trigger.addEventListener('click', () => {
+                const targetId = trigger.getAttribute('data-section-target');
+                const section = targetId ? document.getElementById(targetId) : null;
+                if (!section) return;
+                setSectionExpanded(section, !isSectionExpanded(section));
+                syncToggleAllButton();
+            });
+        });
+
+        document.querySelectorAll('.accordion-panel').forEach((panel) => {
+            panel.addEventListener('beforematch', () => {
+                const section = panel.closest('.accordion-section');
+                setSectionExpanded(section, true);
+                syncToggleAllButton();
+            });
+        });
+
+        if (toggleAllBtn) {
+            toggleAllBtn.addEventListener('click', () => {
+                const shouldExpand = !anySectionExpanded();
+                outputSections.forEach((id) => {
+                    setSectionExpanded(document.getElementById(id), shouldExpand);
+                });
+                syncToggleAllButton();
+            });
+            syncToggleAllButton();
+        }
+
+        // Fetch and render indexed documents inventory
+        async function loadIndexedDocuments() {
+            try {
+                const res = await fetch('/api/documents');
+                if (!res.ok) throw new Error('Failed to fetch documents');
+                const data = await res.json();
+                indexedDocsList.replaceChildren();
+
+                if (data.documents && data.documents.length > 0) {
+                    const fragment = document.createDocumentFragment();
+                    data.documents.forEach((docName) => {
+                        const item = document.createElement('div');
+                        item.className = 'doc-badge';
+
+                        const halftone = document.createElement('span');
+                        halftone.className = 'btn-halftone';
+                        halftone.setAttribute('aria-hidden', 'true');
+
+                        const nameWrap = document.createElement('span');
+                        nameWrap.className = 'doc-name';
+                        nameWrap.title = docName;
+                        nameWrap.appendChild(createSvgIcon(
+                            'glyph-icon glyph-pdf',
+                            ['M9.5 2H4.5A1.5 1.5 0 0 0 3 3.5v9A1.5 1.5 0 0 0 4.5 14h7a1.5 1.5 0 0 0 1.5-1.5V5.5L9.5 2Z', 'M9.5 2v3.5H13', 'M5.5 8.5h5', 'M5.5 11h3.5'],
+                            '0 0 16 16',
+                            '1.4'
+                        ));
+                        const nameText = document.createElement('span');
+                        nameText.className = 'doc-name-text';
+                        nameText.textContent = docName;
+                        nameWrap.appendChild(nameText);
+
+                        const actions = document.createElement('div');
+                        actions.className = 'doc-badge-actions';
+                        const delBtn = document.createElement('button');
+                        delBtn.type = 'button';
+                        delBtn.className = 'doc-del-btn';
+                        delBtn.title = `Remove '${docName}' from DB & disk`;
+                        delBtn.setAttribute('aria-label', `Remove ${docName}`);
+                        delBtn.setAttribute('data-doc', docName);
+                        delBtn.appendChild(createSvgIcon(
+                            'glyph-icon',
+                            ['M3.5 4.5h9', 'M6.5 4.5V3a.5.5 0 0 1 .5-.5h2a.5.5 0 0 1 .5.5v1.5', 'M5 4.5v8a1 1 0 0 0 1 1h4a1 1 0 0 0 1-1v-8']
+                        ));
+                        actions.appendChild(delBtn);
+
+                        item.append(halftone, nameWrap, actions);
+                        attachButtonHalftoneAndRipple(item);
+                        fragment.appendChild(item);
+                    });
+                    indexedDocsList.appendChild(fragment);
+                } else {
+                    setEmptyState(indexedDocsList, 'No PDF documents indexed yet.');
+                }
+            } catch {
+                setEmptyState(indexedDocsList, 'Failed to load inventory.', true);
+            }
+        }
+
+        loadIndexedDocuments();
+        refreshDocsBtn.addEventListener('click', loadIndexedDocuments);
+
+        // Anchored In-Display Confirmation Popover Controller
+        let supportsDisplayTransition;
+        function canTransitionDisplay() {
+            if (supportsDisplayTransition !== undefined) return supportsDisplayTransition;
+            if (!window.CSS?.supports?.('transition-behavior', 'allow-discrete') || !document.body) {
+                return false;
+            }
+            const probe = document.createElement('div');
+            probe.style.cssText = 'transition: display 1s allow-discrete !important; display: block;';
+            document.body.appendChild(probe);
+            getComputedStyle(probe).display;
+            probe.style.display = 'none';
+            supportsDisplayTransition = getComputedStyle(probe).display === 'block';
+            probe.remove();
+            return supportsDisplayTransition;
+        }
+
+        function supportsTopLayerExit() {
+            return Boolean(window.CSS?.supports?.('overlay', 'auto') && canTransitionDisplay());
+        }
+
+        function supportsAnchorPositioning() {
+            return Boolean(
+                window.CSS?.supports?.('position-area', 'block-end') &&
+                window.CSS?.supports?.('anchor-name', '--a')
+            );
+        }
+
+        function positionPopoverFallback(popover, triggerEl) {
+            const margin = 8;
+            const gap = 6;
+            const popRect = popover.getBoundingClientRect();
+            const width = popRect.width || 300;
+            const height = popRect.height || 210;
+            let top = Math.max(margin, (window.innerHeight - height) / 2);
+            let left = Math.max(margin, (window.innerWidth - width) / 2);
+            if (triggerEl) {
+                const tr = triggerEl.getBoundingClientRect();
+                top = tr.bottom + gap;
+                if (top + height > window.innerHeight - margin) {
+                    top = Math.max(margin, tr.top - height - gap);
+                }
+                left = tr.left;
+                if (left + width > window.innerWidth - margin) {
+                    left = Math.max(margin, tr.right - width);
+                }
+                left = Math.min(Math.max(margin, left), Math.max(margin, window.innerWidth - width - margin));
+            }
+            popover.style.setProperty('--popover-top', `${Math.round(top)}px`);
+            popover.style.setProperty('--popover-left', `${Math.round(left)}px`);
+        }
+
+        let activeConfirmCleanup = null;
+        function showSystemConfirm({
+            title = "Confirm Action",
+            tag = "// SYSTEM VERIFICATION",
+            message = "Are you sure you wish to proceed?",
+            target = "",
+            subtext = "",
+            confirmText = "Confirm",
+            cancelText = "Abort",
+            isDanger = false,
+            triggerEl = null
+        } = {}) {
+            if (activeConfirmCleanup) {
+                activeConfirmCleanup(false);
+            }
+
+            return new Promise((resolve) => {
+                const popover = document.getElementById('system-confirm-popover');
+                const titleElem = document.getElementById('dialog-title');
+                const tagElem = document.getElementById('dialog-tag');
+                const msgElem = document.getElementById('dialog-message');
+                const targetBox = document.getElementById('dialog-target');
+                const targetName = document.getElementById('dialog-target-name');
+                const subtextElem = document.getElementById('dialog-subtext');
+                const cancelBtn = document.getElementById('dialog-cancel-btn');
+                const confirmBtn = document.getElementById('dialog-confirm-btn');
+                const cancelLabel = cancelBtn.querySelector('.btn-label') || cancelBtn;
+                const confirmLabel = confirmBtn.querySelector('.btn-label') || confirmBtn;
+                const closeXBtn = document.getElementById('dialog-close-btn');
+                const hasNativePopover = Object.hasOwn(HTMLElement.prototype, 'popover');
+
+                titleElem.textContent = title;
+                tagElem.textContent = tag;
+                msgElem.textContent = message;
+
+                if (target && target.trim()) {
+                    targetName.textContent = target.trim();
+                    targetBox.classList.remove('is-hidden');
+                } else {
+                    targetBox.classList.add('is-hidden');
+                }
+
+                subtextElem.textContent = subtext;
+                subtextElem.classList.toggle('is-hidden', !subtext);
+                cancelLabel.textContent = cancelText;
+                confirmLabel.textContent = confirmText;
+                popover.classList.toggle('confirm-popover--danger', isDanger);
+                popover.removeAttribute('data-closing');
+
+                const useAnchorCss = Boolean(triggerEl && supportsAnchorPositioning());
+                if (useAnchorCss) {
+                    triggerEl.style.setProperty('anchor-name', '--confirm-anchor');
+                }
+
+                let settled = false;
+                function finish(result) {
+                    if (settled) return;
+                    settled = true;
+                    activeConfirmCleanup = null;
+                    popover.removeEventListener('toggle', onToggle);
+                    confirmBtn.removeEventListener('click', onConfirm);
+                    cancelBtn.removeEventListener('click', onCancel);
+                    closeXBtn.removeEventListener('click', onCancel);
+                    document.removeEventListener('pointerdown', onOutsidePointer);
+                    document.removeEventListener('keydown', onEscape);
+                    window.removeEventListener('resize', onViewportChange);
+                    if (useAnchorCss && triggerEl) {
+                        triggerEl.style.removeProperty('anchor-name');
+                    }
+                    popover.removeAttribute('data-closing');
+                    cancelBtn.style.removeProperty('--btn-x');
+                    cancelBtn.style.removeProperty('--btn-y');
+                    confirmBtn.style.removeProperty('--btn-x');
+                    confirmBtn.style.removeProperty('--btn-y');
+                    if (triggerEl && typeof triggerEl.focus === 'function' && triggerEl.isConnected) {
+                        triggerEl.focus({ preventScroll: true });
+                    }
+                    resolve(result);
+                }
+
+                async function closePopover(result) {
+                    if (settled) return;
+                    if (!hasNativePopover) {
+                        popover.classList.remove('is-open');
+                        finish(result);
+                        return;
+                    }
+                    if (!supportsTopLayerExit()) {
+                        popover.setAttribute('data-closing', '');
+                        const animations = popover.getAnimations({ subtree: true });
+                        if (animations.length > 0) {
+                            await Promise.race([
+                                Promise.allSettled(animations.map((a) => a.finished)),
+                                new Promise((r) => setTimeout(r, 400)),
+                            ]);
+                        }
+                        if (settled) return;
+                        popover.removeAttribute('data-closing');
+                    }
+                    try {
+                        if (popover.matches(':popover-open')) {
+                            popover.hidePopover();
+                        }
+                    } catch {
+                        // Ignore if already dismissed
+                    }
+                    finish(result);
+                }
+
+                function onConfirm() {
+                    closePopover(true);
+                }
+
+                function onCancel() {
+                    closePopover(false);
+                }
+
+                function onToggle(e) {
+                    if (e.newState === 'closed') {
+                        finish(false);
+                    }
+                }
+
+                function onOutsidePointer(e) {
+                    if (!popover.contains(e.target) && (!triggerEl || !triggerEl.contains(e.target))) {
+                        closePopover(false);
+                    }
+                }
+
+                function onEscape(e) {
+                    if (e.key === 'Escape') {
+                        closePopover(false);
+                    }
+                }
+
+                function onViewportChange() {
+                    if (!useAnchorCss) {
+                        positionPopoverFallback(popover, triggerEl);
+                    }
+                }
+
+                activeConfirmCleanup = (result) => {
+                    if (hasNativePopover) {
+                        try {
+                            if (popover.matches(':popover-open')) popover.hidePopover();
+                        } catch {
+                            // Ignore
+                        }
+                    } else {
+                        popover.classList.remove('is-open');
+                    }
+                    finish(result);
+                };
+
+                confirmBtn.addEventListener('click', onConfirm);
+                cancelBtn.addEventListener('click', onCancel);
+                closeXBtn.addEventListener('click', onCancel);
+
+                if (hasNativePopover) {
+                    popover.addEventListener('toggle', onToggle);
+                    popover.showPopover();
+                    if (!useAnchorCss) {
+                        positionPopoverFallback(popover, triggerEl);
+                        window.addEventListener('resize', onViewportChange);
+                    }
+                } else {
+                    popover.classList.add('is-open');
+                    positionPopoverFallback(popover, triggerEl);
+                    document.addEventListener('pointerdown', onOutsidePointer);
+                    document.addEventListener('keydown', onEscape);
+                    window.addEventListener('resize', onViewportChange);
+                }
+
+                cancelBtn.focus({ preventScroll: true });
+            });
+        }
+
+        // Ingest stepper helpers
+        const uploadStatusText = document.getElementById('upload-status-text');
+        const uploadStatusSpinner = document.getElementById('upload-status-spinner');
+        const uploadStatusProgress = uploadStatusMsg?.querySelector('.stepper-progress');
+        const uploadStatusClock = document.getElementById('upload-status-clock');
+        const uploadStatusTimer = document.getElementById('upload-status-timer');
+        let ingestTimerInterval = null;
+        let ingestStartTime = 0;
+
+        function startIngestStepper(message) {
+            clearInterval(ingestTimerInterval);
+            ingestStartTime = performance.now();
+            uploadStatusMsg.className = 'stepper-bar stepper-bar--info';
+            uploadStatusProgress?.classList.remove('is-hidden');
+            uploadStatusSpinner?.classList.remove('is-hidden');
+            uploadStatusClock?.classList.remove('is-hidden');
+            if (uploadStatusText) uploadStatusText.textContent = message;
+            if (uploadStatusTimer) uploadStatusTimer.textContent = '0.0s';
+            ingestTimerInterval = setInterval(() => {
+                if (uploadStatusTimer) {
+                    const elapsed = ((performance.now() - ingestStartTime) / 1000).toFixed(1);
+                    uploadStatusTimer.textContent = `${elapsed}s`;
+                }
+            }, 100);
+        }
+
+        function finishIngestStepper(message, type = 'success') {
+            clearInterval(ingestTimerInterval);
+            if (ingestStartTime > 0 && uploadStatusTimer) {
+                const elapsed = ((performance.now() - ingestStartTime) / 1000).toFixed(1);
+                uploadStatusTimer.textContent = `${elapsed}s`;
+            }
+            ingestStartTime = 0;
+            uploadStatusMsg.className = `stepper-bar stepper-bar--${type}`;
+            uploadStatusProgress?.classList.add('is-hidden');
+            uploadStatusSpinner?.classList.add('is-hidden');
+            if (uploadStatusText) uploadStatusText.textContent = message;
+        }
+
+        function showUploadBanner(message, type = 'info') {
+            if (type === 'info') {
+                startIngestStepper(message);
+            } else {
+                finishIngestStepper(message, type);
+            }
+        }
+
+        // Individual document removal
+        async function deleteDocument(docName, triggerEl = null) {
+            const confirmed = await showSystemConfirm({
+                title: "Remove Document",
+                tag: "// PURGE CONFIRMATION",
+                message: "Remove this document from ChromaDB and disk?",
+                target: docName,
+                subtext: "Permanently deletes the PDF and prunes all vector chunks.",
+                confirmText: "Remove",
+                cancelText: "Cancel",
+                isDanger: true,
+                triggerEl
+            });
+            if (!confirmed) return;
+
+            showUploadBanner(`Removing '${docName}'...`, 'info');
+
+            try {
+                const res = await fetch(`/api/documents/${encodeURIComponent(docName)}`, { method: 'DELETE' });
+                const resData = await res.json();
+                if (!res.ok) throw new Error(resData.detail || 'Failed to remove document.');
+
+                showUploadBanner(resData.message || `Removed '${docName}'.`, 'success');
+                await loadIndexedDocuments();
+            } catch (err) {
+                showUploadBanner(err.message || 'Error deleting document.', 'error');
+            }
+        }
+
+        indexedDocsList.addEventListener('click', (e) => {
+            const btn = e.target.closest('.doc-del-btn');
+            if (btn) {
+                const docName = btn.getAttribute('data-doc');
+                if (docName) deleteDocument(docName, btn);
+            }
+        });
+
+        // Reindex Pipeline Execution
+        const reindexDocsBtn = document.getElementById('reindex-docs-btn');
+        if (reindexDocsBtn) {
+            reindexDocsBtn.addEventListener('click', async () => {
+                const confirmed = await showSystemConfirm({
+                    title: "Rebuild Vector Store",
+                    tag: "// PIPELINE INGESTION",
+                    message: "Re-ingest all PDFs and rebuild the vector store?",
+                    target: "files/documents/*.pdf",
+                    subtext: "Re-chunks source documents and regenerates ChromaDB embeddings.",
+                    confirmText: "Rebuild",
+                    cancelText: "Cancel",
+                    isDanger: false,
+                    triggerEl: reindexDocsBtn
+                });
+                if (!confirmed) return;
+
+                const label = reindexDocsBtn.querySelector('.btn-label');
+                const prevText = label ? label.textContent : reindexDocsBtn.textContent;
+                reindexDocsBtn.disabled = true;
+                if (label) label.textContent = "Ingesting...";
+                showUploadBanner("Ingesting document...", 'info');
+
+                try {
+                    const { chunkSize, chunkOverlap } = getNormalizedChunkParams();
+                    const res = await fetch('/api/reindex', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ chunk_size: chunkSize, chunk_overlap: chunkOverlap })
+                    });
+                    const resData = await res.json();
+                    if (!res.ok) throw new Error(resData.detail || 'Ingestion failed.');
+
+                    showUploadBanner(resData.message || 'Ingestion successful.', 'success');
+                    await loadIndexedDocuments();
+                } catch (err) {
+                    showUploadBanner(err.message || 'Ingestion failed.', 'error');
+                } finally {
+                    reindexDocsBtn.disabled = false;
+                    if (label) label.textContent = prevText;
+                }
+            });
+        }
+
+        // File selection handling
+        function handleSelectedPdf(file) {
+            uploadLabelText.textContent = file.name;
+            uploadSubText.textContent = `${(file.size / 1024).toFixed(1)} KB (Ready to Ingest)`;
+            uploadBtn.classList.remove('is-hidden');
+            dropZone.style.borderColor = 'var(--panel-accent)';
+        }
+
+        pdfFileInput.addEventListener('change', function () {
+            if (this.files && this.files[0]) {
+                handleSelectedPdf(this.files[0]);
+            }
+        });
+
+        // Keyboard activation for dropzone
+        dropZone.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                pdfFileInput.click();
+            }
+        });
+
+        // Drag & drop handling
+        ['dragenter', 'dragover'].forEach((eventName) => {
+            dropZone.addEventListener(eventName, (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                dropZone.classList.add('dragover');
+            });
+        });
+
+        ['dragleave', 'drop'].forEach((eventName) => {
+            dropZone.addEventListener(eventName, (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                dropZone.classList.remove('dragover');
+            });
+        });
+
+        dropZone.addEventListener('drop', (e) => {
+            const files = e.dataTransfer?.files;
+            if (files && files[0] && files[0].name.toLowerCase().endsWith('.pdf')) {
+                pdfFileInput.files = files;
+                handleSelectedPdf(files[0]);
+            }
+        });
+
+        // Upload form submit
+        uploadForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if (!pdfFileInput.files || !pdfFileInput.files[0]) return;
+
+            const file = pdfFileInput.files[0];
+            const { chunkSize, chunkOverlap } = getNormalizedChunkParams();
+            const formData = new FormData();
+            formData.append('file', file);
+            formData.append('chunk_size', String(chunkSize));
+            formData.append('chunk_overlap', String(chunkOverlap));
+
+            uploadBtn.disabled = true;
+            uploadBtnText.textContent = 'Ingesting...';
+            uploadBtnSpinner.classList.remove('is-hidden');
+            startIngestStepper(`Ingesting '${file.name[20]}'...`);
+
+            try {
+                const res = await fetch('/api/upload', { method: 'POST', body: formData });
+                const resData = await res.json();
+                if (!res.ok) throw new Error(resData.detail || 'Upload failed');
+
+                finishIngestStepper(resData.message || 'Indexing successful.', 'success');
+
+                pdfFileInput.value = '';
+                uploadLabelText.textContent = 'Select / Drop PDF';
+                uploadSubText.textContent = 'Add to ChromaDB Vector Store';
+                uploadBtn.classList.add('is-hidden');
+                dropZone.style.borderColor = '';
+
+                await loadIndexedDocuments();
+            } catch (err) {
+                finishIngestStepper(err.message || 'Ingestion failed.', 'error');
+            } finally {
+                uploadBtn.disabled = false;
+                uploadBtnText.textContent = 'Ingest to Database';
+                uploadBtnSpinner.classList.add('is-hidden');
+            }
+        });
+
+        const attachButtonHalftoneAndRipple = (btn) => {
+            if (!btn) return;
+            let suppressedPos = null;
+            const suppressHover = (clientX, clientY) => {
+                suppressedPos =
+                    clientX !== null && clientY !== null
+                        ? { x: clientX, y: clientY }
+                        : { x: NaN, y: NaN };
+                btn.classList.add('is-hover-suppressed');
+            };
+            const updatePointerPos = (e) => {
+                const rect = btn.getBoundingClientRect();
+                if (rect.width <= 0 || rect.height <= 0) return;
+                const x = ((e.clientX - rect.left) / rect.width) * 100;
+                const y = ((e.clientY - rect.top) / rect.height) * 100;
+                btn.style.setProperty('--btn-x', `${x.toFixed(1)}%`);
+                btn.style.setProperty('--btn-y', `${y.toFixed(1)}%`);
+            };
+            btn.addEventListener('pointerenter', (e) => {
+                if (!btn.classList.contains('is-hover-suppressed')) {
+                    updatePointerPos(e);
+                }
+            });
+            btn.addEventListener('pointermove', (e) => {
+                if (btn.classList.contains('is-hover-suppressed')) {
+                    if (
+                        suppressedPos &&
+                        e.clientX === suppressedPos.x &&
+                        e.clientY === suppressedPos.y
+                    ) {
+                        return;
+                    }
+                    suppressedPos = null;
+                    btn.classList.remove('is-hover-suppressed', 'is-rippling');
+                }
+                updatePointerPos(e);
+            });
+            btn.addEventListener('pointerleave', () => {
+                suppressedPos = null;
+                btn.classList.remove('is-hover-suppressed');
+            });
+
+            let rippleSeq = 0;
+            const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+            const spawnButtonRipple = (clientX, clientY) => {
+                if (prefersReducedMotion.matches) return;
+                const rect = btn.getBoundingClientRect();
+                if (rect.width <= 0 || rect.height <= 0) return;
+                const seq = ++rippleSeq;
+                const xPct = clientX !== null ? ((clientX - rect.left) / rect.width) * 100 : 50;
+                const yPct = clientY !== null ? ((clientY - rect.top) / rect.height) * 100 : 50;
+                const ripple = document.createElement('span');
+                ripple.className = 'btn-ripple';
+                ripple.setAttribute('aria-hidden', 'true');
+                ripple.style.setProperty('--ripple-x', `${xPct.toFixed(1)}%`);
+                ripple.style.setProperty('--ripple-y', `${yPct.toFixed(1)}%`);
+                btn.classList.add('is-rippling');
+                btn.appendChild(ripple);
+                setTimeout(() => {
+                    if (seq === rippleSeq) {
+                        btn.classList.remove('is-rippling');
+                    }
+                }, 1750);
+                ripple.addEventListener('animationend', () => ripple.remove(), { once: true });
+                setTimeout(() => ripple.remove(), 2500);
+            };
+
+            btn.addEventListener('pointerdown', (e) => {
+                if (btn.disabled || e.button !== 0) return;
+                suppressHover(e.clientX, e.clientY);
+                spawnButtonRipple(e.clientX, e.clientY);
+            });
+            btn.addEventListener('click', (e) => {
+                if (e.detail === 0 && !btn.disabled) {
+                    suppressHover(null, null);
+                    spawnButtonRipple(null, null);
+                }
+            });
+        };
+
+        // Reset params, Ingest buttons, dropzone, Query input & submit halftone + water ripple
+        [
+            resetParamsBtn,
+            dropZone,
+            uploadBtn,
+            document.getElementById('reindex-docs-btn'),
+            refreshDocsBtn,
+            submitBtn,
+            toggleAllBtn,
+            document.getElementById('dialog-cancel-btn'),
+            document.getElementById('dialog-confirm-btn'),
+            ...document.querySelectorAll('.accordion-trigger')
+        ].forEach(attachButtonHalftoneAndRipple);
+
+        resetParamsBtn.addEventListener('click', () => {
+            if (llmModelSelect) {
+                llmModelSelect.value = llmModelSelect.dataset.default || "{{ default_model }}";
+            }
+            if (llmEffortSelect) {
+                llmEffortSelect.value = llmEffortSelect.dataset.default || "{{ default_effort }}";
+            }
+            if (chunkSizeInput) {
+                chunkSizeInput.value = chunkSizeInput.dataset.default || "{{ default_chunk_size }}";
+            }
+            if (chunkOverlapInput) {
+                chunkOverlapInput.value = chunkOverlapInput.dataset.default || "{{ default_chunk_overlap }}";
+            }
+            if (retrievalKSlider && retrievalKVal) {
+                const defaultK = retrievalKSlider.dataset.default || "{{ default_retrieval_k }}";
+                retrievalKSlider.value = defaultK;
+                retrievalKVal.textContent = defaultK;
+                retrievalKSlider.setAttribute('aria-valuenow', defaultK);
+            }
+            const defaultHit = hitSlider.dataset.default || "{{ hit_min_threshold }}";
+            hitSlider.value = defaultHit;
+            hitVal.textContent = defaultHit;
+            hitSlider.setAttribute('aria-valuenow', defaultHit);
+            const defaultMiss = missSlider.dataset.default || "{{ miss_max_threshold }}";
+            missSlider.value = defaultMiss;
+            missVal.textContent = defaultMiss;
+            missSlider.setAttribute('aria-valuenow', defaultMiss);
+            updateSliderTracks();
+            syncHeaderModel();
+        });
+
+        // IME-safe Enter-to-submit (Shift+Enter inserts a newline)
+        queryInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                if (e.isComposing || e.keyCode === 229) {
+                    return;
+                }
+                if (!activeQueryController) {
+                    form.requestSubmit();
+                }
+            }
+        });
+
+        let activeQueryController = null;
+        let activeRequestId = null;
+
+        function createRequestId() {
+            if (window.crypto?.randomUUID) {
+                return window.crypto.randomUUID();
+            }
+            return `req_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+        }
+
+        function cancelActiveQuery() {
+            if (!activeQueryController) return;
+            const requestIdToCancel = activeRequestId;
+            activeQueryController.abort();
+            if (requestIdToCancel) {
+                fetch('/api/query/cancel', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ request_id: requestIdToCancel }),
+                    keepalive: true
+                }).catch(() => {});
+            }
+        }
+
+        // WebGL2 Gemini FBM Turbulence Dot-Matrix Shader (Active during generation)
+        const geminiHalftoneController = (() => {
+            const container = document.querySelector('.canvas-halftone');
+            const canvas = document.getElementById('gemini-halftone-canvas');
+            if (!container || !canvas) return { setActive: () => {} };
+
+            const gl = canvas.getContext('webgl2', {
+                alpha: true,
+                antialias: false,
+                depth: false,
+                stencil: false,
+                powerPreference: 'low-power'
+            });
+            if (!gl) return { setActive: () => {} };
+
+            const vsSource = `#version 300 es
+                in vec2 a_pos;
+                void main() {
+                    gl_Position = vec4(a_pos, 0.0, 1.0);
+                }
+            `;
+
+            const fsSource = `#version 300 es
+                precision highp float;
+
+                uniform vec2 u_res;
+                uniform float u_time;
+                uniform float u_cell;
+                uniform float u_presence;
+                out vec4 outColor;
+
+                float hash21(vec2 p) {
+                    p = fract(p * vec2(123.34, 456.21));
+                    p += dot(p, p + 45.32);
+                    return fract(p.x * p.y);
+                }
+
+                float noise(vec2 p) {
+                    vec2 i = floor(p);
+                    vec2 f = fract(p);
+                    vec2 u = f * f * (3.0 - 2.0 * f);
+                    float a = hash21(i);
+                    float b = hash21(i + vec2(1.0, 0.0));
+                    float c = hash21(i + vec2(0.0, 1.0));
+                    float d = hash21(i + vec2(1.0, 1.0));
+                    return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+                }
+
+                // Smooth 2-octave fluid noise (liquid swells, no high-frequency smoke)
+                float fluidNoise(vec2 p) {
+                    float v = 0.65 * noise(p);
+                    v += 0.35 * noise(p * 1.85 + vec2(11.3, 7.1));
+                    return v;
+                }
+
+                vec3 geminiPalette(float t) {
+                    vec3 cBlue   = vec3(0.259, 0.522, 0.957); // #4285F4
+                    vec3 cCyan   = vec3(0.325, 0.765, 0.965); // #53C3F6
+                    vec3 cViolet = vec3(0.608, 0.447, 0.796); // #9B72CB
+                    vec3 cCoral  = vec3(0.851, 0.396, 0.439); // #D96570
+                    vec3 cAmber  = vec3(0.949, 0.659, 0.475); // #F2A879
+
+                    float x = fract(t) * 5.0;
+                    if (x < 1.0) return mix(cBlue, cViolet, smoothstep(0.0, 1.0, x));
+                    if (x < 2.0) return mix(cViolet, cCoral, smoothstep(0.0, 1.0, x - 1.0));
+                    if (x < 3.0) return mix(cCoral, cAmber, smoothstep(0.0, 1.0, x - 2.0));
+                    if (x < 4.0) return mix(cAmber, cCyan, smoothstep(0.0, 1.0, x - 3.0));
+                    return mix(cCyan, cBlue, smoothstep(0.0, 1.0, x - 4.0));
+                }
+
+                void main() {
+                    // Quantize sampling to the 2.5px dot-matrix cell center
+                    vec2 cellIdx = floor(gl_FragCoord.xy / u_cell);
+                    vec2 cellCenter = (cellIdx + 0.5) * u_cell;
+                    vec2 uv = cellCenter / u_res;
+                    float aspect = u_res.x / max(u_res.y, 1.0);
+
+                    // Smooth liquid water-wave flow matching stepper tempo
+                    float t = u_time * 0.48;
+                    float x = uv.x * aspect;
+                    float flow = t * 0.34 + 0.10 * sin(t * 0.65);
+
+                    // Coherent travelling water swells (3 overlapping sine waves + gentle fluid warp)
+                    float warp = fluidNoise(vec2(x * 0.65 - flow * 0.6, t * 0.18));
+                    float swell1 = 0.5 + 0.5 * sin(x * 2.4 - flow * 2.2 + warp * 1.4);
+                    float swell2 = 0.5 + 0.5 * sin(x * 3.9 - flow * 3.1 + 1.7 - warp * 1.1);
+                    float swell3 = 0.5 + 0.5 * sin(x * 1.5 + flow * 1.1 + 3.1);
+                    float waterCrest = 0.48 * swell1 + 0.32 * swell2 + 0.20 * swell3;
+
+                    // Recedes smoothly upward as u_presence eases 1.0 -> 0.0
+                    float presence = smoothstep(0.0, 1.0, u_presence);
+                    float edgeTaper = smoothstep(0.0, 0.14, uv.x) * smoothstep(1.0, 0.86, uv.x);
+                    float waveHeight = 2.0 * (0.14 + 0.22 * waterCrest + 0.05 * warp) * mix(0.65, 1.0, edgeTaper) * mix(0.25, 1.0, presence);
+                    float topDist = 1.0 - uv.y;
+                    float topMask = 1.0 - smoothstep(0.0, max(waveHeight, 0.001), topDist);
+                    topMask = pow(topMask, 1.75) * mix(0.45, 1.0, edgeTaper);
+
+                    // Continuous water body with subtle caustic shimmer (no smoky holes)
+                    float caustic = fluidNoise(vec2(x * 1.35 - flow * 0.9, topDist * 3.2 - t * 0.28));
+                    float shimmer = 0.80 + 0.24 * smoothstep(0.25, 0.85, caustic);
+                    float intensity = clamp(topMask * shimmer * presence, 0.0, 1.0);
+
+                    // Soft anti-aliased halftone dot circle inside the cell
+                    vec2 local = (gl_FragCoord.xy - cellCenter) / (0.5 * u_cell);
+                    float dist = length(local);
+                    float dotRadius = sqrt(intensity) * 0.90;
+                    float dotAlpha = 1.0 - smoothstep(dotRadius - 0.28, dotRadius + 0.18, dist);
+
+                    // Flowing Gemini colors carried smoothly along the water swells
+                    float colorPhase = uv.x * 0.82 - t * 0.18 + 0.18 * swell1 + 0.12 * caustic;
+                    vec3 col = geminiPalette(colorPhase);
+                    col = mix(col, vec3(1.0), 0.12 * smoothstep(0.65, 1.0, intensity));
+
+                    float alpha = dotAlpha * smoothstep(0.0, 0.58, intensity) * presence;
+                    outColor = vec4(col * alpha, alpha);
+                }
+            `;
+
+            const compileShader = (type, src) => {
+                const shader = gl.createShader(type);
+                gl.shaderSource(shader, src);
+                gl.compileShader(shader);
+                if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+                    gl.deleteShader(shader);
+                    return null;
+                }
+                return shader;
+            };
+
+            const vs = compileShader(gl.VERTEX_SHADER, vsSource);
+            const fs = compileShader(gl.FRAGMENT_SHADER, fsSource);
+            if (!vs || !fs) return { setActive: () => {} };
+
+            const program = gl.createProgram();
+            gl.attachShader(program, vs);
+            gl.attachShader(program, fs);
+            gl.linkProgram(program);
+            if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+                gl.deleteProgram(program);
+                return { setActive: () => {} };
+            }
+
+            const posLoc = gl.getAttribLocation(program, 'a_pos');
+            const resLoc = gl.getUniformLocation(program, 'u_res');
+            const timeLoc = gl.getUniformLocation(program, 'u_time');
+            const cellLoc = gl.getUniformLocation(program, 'u_cell');
+            const presenceLoc = gl.getUniformLocation(program, 'u_presence');
+
+            const buf = gl.createBuffer();
+            gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+            gl.bufferData(
+                gl.ARRAY_BUFFER,
+                new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]),
+                gl.STATIC_DRAW
+            );
+
+            let dpr = Math.min(window.devicePixelRatio || 1, 2);
+            const resize = () => {
+                dpr = Math.min(window.devicePixelRatio || 1, 2);
+                const w = Math.max(1, Math.floor(container.clientWidth * dpr));
+                const h = Math.max(1, Math.floor(container.clientHeight * dpr));
+                if (canvas.width !== w || canvas.height !== h) {
+                    canvas.width = w;
+                    canvas.height = h;
+                    gl.viewport(0, 0, w, h);
+                }
+            };
+            window.addEventListener('resize', resize, { passive: true });
+            resize();
+
+            const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+            let rafId = null;
+            let active = false;
+            let startTs = 0;
+            let lastTs = 0;
+            let presence = 0;
+
+            const drawFrame = (ts) => {
+                if (!startTs) startTs = ts;
+                const dt = lastTs ? Math.min((ts - lastTs) * 0.001, 0.05) : 0.016;
+                lastTs = ts;
+                if (active) {
+                    presence = Math.min(1, presence + dt / 0.55);
+                } else {
+                    presence = Math.max(0, presence - dt / 0.95);
+                }
+                const elapsed = reducedMotion.matches ? 1.5 : (ts - startTs) * 0.001;
+                resize();
+                gl.clearColor(0, 0, 0, 0);
+                gl.clear(gl.COLOR_BUFFER_BIT);
+                gl.useProgram(program);
+                gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+                gl.enableVertexAttribArray(posLoc);
+                gl.vertexAttribPointer(posLoc, 2, gl.FLOAT, false, 0, 0);
+                gl.uniform2f(resLoc, canvas.width, canvas.height);
+                gl.uniform1f(timeLoc, elapsed);
+                gl.uniform1f(cellLoc, 2.5 * dpr);
+                gl.uniform1f(presenceLoc, presence);
+                gl.drawArrays(gl.TRIANGLES, 0, 6);
+            };
+
+            const tick = (ts) => {
+                if (document.hidden || reducedMotion.matches) {
+                    rafId = null;
+                    return;
+                }
+                drawFrame(ts);
+                if (active || presence > 0.001) {
+                    rafId = requestAnimationFrame(tick);
+                } else {
+                    rafId = null;
+                    lastTs = 0;
+                }
+            };
+
+            const startLoop = () => {
+                if (reducedMotion.matches) {
+                    presence = active ? 1 : 0;
+                    drawFrame(performance.now());
+                    return;
+                }
+                if (!rafId && !document.hidden) {
+                    lastTs = performance.now();
+                    rafId = requestAnimationFrame(tick);
+                }
+            };
+
+            document.addEventListener('visibilitychange', () => {
+                if (document.hidden && rafId) {
+                    cancelAnimationFrame(rafId);
+                    rafId = null;
+                } else if (!document.hidden && (active || presence > 0.001)) {
+                    startLoop();
+                }
+            });
+
+            return {
+                setActive: (nextActive) => {
+                    active = nextActive;
+                    if (active) {
+                        if (presence <= 0.001) startTs = 0;
+                        startLoop();
+                    } else if (!reducedMotion.matches && presence > 0.001) {
+                        startLoop();
+                    }
+                }
+            };
+        })();
+
+        function setSubmitRunningState(isRunning) {
+            geminiHalftoneController.setActive(isRunning);
+            if (isRunning) {
+                submitBtn.classList.add('btn-primary--cancel');
+                btnText.textContent = 'CANCEL EXECUTION';
+                btnStopIcon?.classList.remove('is-hidden');
+                btnTimer?.classList.remove('is-hidden');
+                btnSpinner?.classList.remove('is-hidden');
+            } else {
+                submitBtn.disabled = false;
+                submitBtn.classList.remove('btn-primary--cancel');
+                btnText.textContent = 'GENERATE RESPONSE';
+                btnStopIcon?.classList.add('is-hidden');
+                btnTimer?.classList.add('is-hidden');
+                btnSpinner?.classList.add('is-hidden');
+            }
+        }
+
+        // Form Submit Handler
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if (activeQueryController) {
+                if (e.submitter === submitBtn) {
+                    cancelActiveQuery();
+                }
+                return;
+            }
+            const query = queryInput.value.trim();
+            if (!query) return;
+
+            const controller = new AbortController();
+            const requestId = createRequestId();
+            activeQueryController = controller;
+            activeRequestId = requestId;
+            setSubmitRunningState(true);
+            resultsContainer.classList.add('is-hidden');
+
+            startTime = performance.now();
+            if (btnTimer) btnTimer.textContent = "0.0s";
+            clearInterval(timerInterval);
+            timerInterval = setInterval(() => {
+                const elapsed = ((performance.now() - startTime) / 1000).toFixed(1);
+                if (btnTimer) btnTimer.textContent = `${elapsed}s`;
+            }, 100);
+
+            const payload = {
+                query: query,
+                model: llmModelSelect ? llmModelSelect.value : "{{ default_model }}",
+                thinking_level: llmEffortSelect ? llmEffortSelect.value : "{{ default_effort }}",
+                retrieval_k: retrievalKSlider ? parseInt(retrievalKSlider.value, 10) : Number("{{ default_retrieval_k }}"),
+                hit_min_threshold: parseFloat(hitSlider.value),
+                miss_max_threshold: parseFloat(missSlider.value),
+                request_id: requestId
+            };
+
+            try {
+                const response = await fetch('/api/query', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload),
+                    signal: controller.signal
+                });
+
+                const data = await response.json();
+                if (controller.signal.aborted) return;
+
+                clearInterval(timerInterval);
+                const totalSeconds = ((performance.now() - startTime) / 1000).toFixed(2);
+
+                if (!response.ok) {
+                    throw new Error(data.detail || `Server error: ${response.status}`);
+                }
+
+                await renderResults(data, totalSeconds);
+            } catch (err) {
+                clearInterval(timerInterval);
+                if (announcer) {
+                    announcer.textContent =
+                        err?.name === 'AbortError' || controller.signal.aborted
+                            ? 'Query execution cancelled.'
+                            : err.message || 'Workflow execution failed.';
+                }
+            } finally {
+                if (activeQueryController === controller) {
+                    activeQueryController = null;
+                    activeRequestId = null;
+                    clearInterval(timerInterval);
+                    setSubmitRunningState(false);
+                }
+            }
+        });
+
+        // Render response safely
+        async function renderResults(data, elapsedSec) {
+            resultsContainer.classList.remove('is-hidden');
+
+            const hitDocs = data.hit_documents || [];
+            const ambDocs = data.ambiguous_documents || [];
+            const missDocs = data.miss_documents || [];
+            const totalRetrieved = (data.retrieved_documents || []).length;
+            const hasWebContext = Boolean(data.web_search_context && data.web_search_context.trim());
+            const hasWebQuery = Boolean(data.rewritten_query && data.rewritten_query.trim());
+
+            // Cache outcome & route telemetry badges
+            const cacheBadge = document.getElementById('res-badge-cache');
+            if (cacheBadge) {
+                cacheBadge.classList.toggle('is-hidden', !data.cached);
+            }
+
+            const routeBadge = document.getElementById('res-badge-route');
+            let routeLabel = 'RAG DIRECT';
+            if (routeBadge) {
+                if (hasWebQuery || hasWebContext) {
+                    if (hitDocs.length > 0 || ambDocs.length > 0) {
+                        routeBadge.className = 'badge badge--ambiguous';
+                        routeLabel = 'HYBRID REFINED';
+                    } else {
+                        routeBadge.className = 'badge badge--web';
+                        routeLabel = 'WEB FALLBACK';
+                    }
+                } else {
+                    routeBadge.className = 'badge badge--hit';
+                    routeLabel = 'RAG DIRECT';
+                }
+                routeBadge.textContent = routeLabel;
+            }
+
+            const latencyBadge = document.getElementById('res-badge-latency');
+            if (latencyBadge) {
+                const badgeText = latencyBadge.querySelector('.badge-text');
+                if (badgeText) {
+                    badgeText.textContent = `${elapsedSec}s`;
+                } else {
+                    latencyBadge.textContent = `${elapsedSec}s`;
+                }
+            }
+
+            // Metrics grid
+            document.getElementById('metric-total').textContent = totalRetrieved;
+            document.getElementById('metric-hits').textContent = hitDocs.length;
+            document.getElementById('metric-ambiguous').textContent = ambDocs.length;
+            document.getElementById('metric-misses').textContent = missDocs.length;
+
+            // 1. Generated Response (Sanitized Markdown HTML)
+            const responseText = data.response || "No response generated.";
+            const responseContainer = document.getElementById('response-content');
+            if (window.marked) {
+                const renderedHtml = window.marked.parse(responseText);
+                await safeSetHTML(responseContainer, renderedHtml);
+            } else {
+                responseContainer.textContent = responseText;
+            }
+
+            // 2. Rewritten RAG Query
+            const ragQueryElem = document.getElementById('rewritten-rag-content');
+            if (data.rewritten_rag_query && data.rewritten_rag_query.trim()) {
+                ragQueryElem.textContent = data.rewritten_rag_query.trim();
+            } else {
+                setEmptyState(ragQueryElem, 'Original query retained for vector retrieval.');
+            }
+
+            // 3. Document Evaluation Table
+            const tbody = document.getElementById('doc-eval-tbody');
+            tbody.replaceChildren();
+
+            const gradedDocs = [
+                ...hitDocs.map((d) => ({ ...d, grade: 'HIT', badgeClass: 'badge--hit', barColor: 'var(--hit)' })),
+                ...ambDocs.map((d) => ({ ...d, grade: 'AMBIGUOUS', badgeClass: 'badge--ambiguous', barColor: 'var(--ambiguous)' })),
+                ...missDocs.map((d) => ({ ...d, grade: 'MISS', badgeClass: 'badge--miss', barColor: 'var(--miss)' }))
+            ];
+
+            if (gradedDocs.length > 0) {
+                const fragment = document.createDocumentFragment();
+                gradedDocs.forEach((doc, idx) => {
+                    const tr = document.createElement('tr');
+                    const numScore = doc.score !== undefined && doc.score !== null ? Number(doc.score) : 0;
+                    const scoreText = doc.score !== undefined && doc.score !== null ? `${doc.score}/10` : '-';
+                    const rawSrc = doc.source || doc.metadata?.source || 'document.pdf';
+                    const src = rawSrc.split(/[/\\]/).pop();
+                    const page = doc.page !== undefined ? `p. ${doc.page}` : (doc.metadata?.page ? `p. ${doc.metadata.page}` : '');
+                    const content = doc.page_content || doc.content || '';
+                    const preview = content.length > 240 ? `${content.substring(0, 240)}...` : content;
+                    const fillPercent = Math.min(Math.max((numScore / 10) * 100, 5), 100);
+
+                    const tdIndex = document.createElement('td');
+                    tdIndex.className = 'col-index';
+                    tdIndex.textContent = String(idx + 1);
+
+                    const tdSource = document.createElement('td');
+                    tdSource.className = 'col-source';
+                    tdSource.title = `${src} ${page}`.trim();
+                    const srcSpan = document.createElement('span');
+                    srcSpan.className = 'source-filename';
+                    srcSpan.textContent = src;
+                    const pageSpan = document.createElement('span');
+                    pageSpan.className = 'source-page';
+                    pageSpan.style.color = 'var(--panel-accent)';
+                    pageSpan.textContent = page;
+                    tdSource.append(srcSpan, document.createTextNode(' '), pageSpan);
+
+                    const tdPreview = document.createElement('td');
+                    tdPreview.className = 'col-preview';
+                    tdPreview.title = content;
+                    const previewDiv = document.createElement('div');
+                    previewDiv.className = 'content-preview-text';
+                    previewDiv.textContent = preview;
+                    tdPreview.appendChild(previewDiv);
+
+                    const tdScore = document.createElement('td');
+                    tdScore.className = 'col-score';
+                    const scoreCell = document.createElement('div');
+                    scoreCell.className = 'score-cell';
+                    const scoreBg = document.createElement('span');
+                    scoreBg.className = 'score-bar-bg';
+                    const scoreFill = document.createElement('span');
+                    scoreFill.className = 'score-bar-fill';
+                    scoreFill.style.width = `${fillPercent}%`;
+                    scoreFill.style.background = doc.barColor;
+                    scoreBg.appendChild(scoreFill);
+                    const scoreLabel = document.createElement('span');
+                    scoreLabel.textContent = scoreText;
+                    scoreCell.append(scoreBg, scoreLabel);
+                    tdScore.appendChild(scoreCell);
+
+                    const tdGrade = document.createElement('td');
+                    tdGrade.className = 'col-grade';
+                    const gradeBadge = document.createElement('span');
+                    gradeBadge.className = `badge ${doc.badgeClass}`;
+                    gradeBadge.textContent = doc.grade;
+                    tdGrade.appendChild(gradeBadge);
+
+                    tr.append(tdIndex, tdSource, tdPreview, tdScore, tdGrade);
+                    fragment.appendChild(tr);
+                });
+                tbody.appendChild(fragment);
+            } else {
+                const tr = document.createElement('tr');
+                const td = document.createElement('td');
+                td.colSpan = 5;
+                td.style.textAlign = 'center';
+                td.style.color = 'var(--muted)';
+                td.style.fontStyle = 'italic';
+                td.style.padding = '1.5rem';
+                td.textContent = 'No document chunks retrieved from vector store.';
+                tr.appendChild(td);
+                tbody.appendChild(tr);
+            }
+
+            // 4. RAG Context
+            const ragContextElem = document.getElementById('rag-context-content');
+            if (data.rag_context && data.rag_context.trim()) {
+                ragContextElem.textContent = data.rag_context.trim();
+            } else if (totalRetrieved > 0) {
+                setEmptyState(ragContextElem, `Retrieved ${totalRetrieved} chunks (${hitDocs.length} hits, ${ambDocs.length} ambiguous, ${missDocs.length} misses), all discarded under evaluation thresholds.`);
+            } else {
+                setEmptyState(ragContextElem, 'No documents found in local vector store matching query.');
+            }
+
+            // 5. Rewritten Web Query
+            const webQueryElem = document.getElementById('rewritten-web-content');
+            if (hasWebQuery) {
+                webQueryElem.textContent = data.rewritten_query.trim();
+            } else {
+                setEmptyState(webQueryElem, 'No web query rewriting required (RAG context was sufficient).');
+            }
+
+            // 6. Web Search Context
+            const webContextElem = document.getElementById('web-context-content');
+            if (hasWebContext) {
+                webContextElem.textContent = data.web_search_context.trim();
+            } else if (hasWebQuery) {
+                setEmptyState(webContextElem, 'Web search was triggered, but returned 0 results.');
+            } else {
+                setEmptyState(webContextElem, 'No web search required (RAG hits were sufficient).');
+            }
+
+            // 7. Refined Context
+            const refinedContextElem = document.getElementById('refined-context-content');
+            if (data.refined_context && data.refined_context.trim()) {
+                refinedContextElem.textContent = data.refined_context.trim();
+            } else {
+                setEmptyState(refinedContextElem, 'No refined context generated (input contexts were empty).');
+            }
+
+            syncToggleAllButton();
+            if (announcer) {
+                announcer.textContent = `Results ready in ${elapsedSec} seconds via ${routeLabel}.`;
+            }
+
+            resultsContainer.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+    </script>
+</body>
+
+</html>

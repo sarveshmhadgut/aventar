@@ -1,8 +1,14 @@
 """
-corrective_rag utils package public API exports.
+Kestrel utils package public API exports.
 """
 
 from src.utils.artifacts import save_run_artifacts
+from src.utils.cache import (
+    SQLiteLLMCache,
+    TTLCache,
+    clear_llm_cache,
+    configure_llm_cache,
+)
 from src.utils.display import (
     console,
     get_terminal_width,
@@ -15,6 +21,7 @@ from src.utils.helpers import (
     generate_uuid,
     load_yaml_file,
 )
+from src.utils.pdf_cleaning import clean_pdf
 from src.utils.serialization import (
     WorkflowViewer,
     load_workflow,
@@ -22,8 +29,13 @@ from src.utils.serialization import (
 )
 
 __all__: list[str] = [
+    "SQLiteLLMCache",
+    "TTLCache",
     "WorkflowViewer",
     "build_scoring_rubric",
+    "clean_pdf",
+    "clear_llm_cache",
+    "configure_llm_cache",
     "console",
     "format_documents",
     "generate_uuid",

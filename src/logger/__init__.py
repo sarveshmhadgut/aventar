@@ -40,7 +40,7 @@ except Exception as e:
 
 
 def config_logger() -> None:
-    """Configure the global logging settings with a rotating file handler.
+    """Configure global logging with a rotating file handler and terminal stream handler.
 
     Raises:
         MyException: If configuring the logger fails.
@@ -49,11 +49,16 @@ def config_logger() -> None:
         logger: logging.Logger = logging.getLogger()
         logger.setLevel(logging.INFO)
 
-        file_format: logging.Formatter = logging.Formatter(
+        log_format: logging.Formatter = logging.Formatter(
             "[ %(asctime)s ] %(name)s - %(filename)s - %(levelname)s - %(message)s"
         )
 
-        if not logger.handlers:
+        has_file_handler: bool = any(isinstance(h, RotatingFileHandler) for h in logger.handlers)
+        has_stream_handler: bool = any(
+            isinstance(h, logging.StreamHandler) and not isinstance(h, RotatingFileHandler) for h in logger.handlers
+        )
+
+        if not has_file_handler:
             file_handler: RotatingFileHandler = RotatingFileHandler(
                 str(LOG_FILEPATH),
                 maxBytes=MAX_BYTES,
@@ -61,8 +66,14 @@ def config_logger() -> None:
                 encoding="utf-8",
             )
             file_handler.setLevel(logging.INFO)
-            file_handler.setFormatter(file_format)
+            file_handler.setFormatter(log_format)
             logger.addHandler(file_handler)
+
+        if not has_stream_handler:
+            stream_handler: logging.StreamHandler = logging.StreamHandler(sys.stdout)
+            stream_handler.setLevel(logging.INFO)
+            stream_handler.setFormatter(log_format)
+            logger.addHandler(stream_handler)
     except Exception as e:
         raise MyException(e, sys) from e
 

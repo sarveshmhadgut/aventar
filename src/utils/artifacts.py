@@ -268,7 +268,7 @@ def save_run_artifacts(
         "timestamp": datetime.now().isoformat(),
         "run_dirname": run_dirname,
         "routing_decision": routing_decision,
-        "model": PARAMS.get("llm", {}).get("model", "gemini-3.8-flash"),
+        "model": PARAMS.get("llm", {}).get("model", "gemini-4-hydrogen"),
         "counts": {
             "retrieved_documents": len(retrieved_documents),
             "hit_documents": len(hit_documents),
@@ -294,7 +294,7 @@ def save_run_artifacts(
         classification: str = (
             "hit" if document in hit_documents else ("ambiguous" if document in ambiguous_documents else "miss")
         )
-        source: str = str(document.metadata.get("source", "unknown"))
+        source: str = Path(str(document.metadata.get("source", "unknown"))).name
         page: Any = document.metadata.get("page", "N/A")
         snippet: str = document.page_content.replace("\n", " ")[:120]
 

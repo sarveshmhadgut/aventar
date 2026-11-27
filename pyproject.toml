@@ -1,13 +1,15 @@
 [project]
-name = "corrective-rag"
+name = "aventar"
 version = "0.1.0"
-description = "Production-grade Corrective RAG (CRAG) system built with LangGraph, Google Gemini, ChromaDB, and DDGS."
+description = "Aventar: Corrective RAG (CRAG) system built with LangGraph, Google Gemini, ChromaDB, and DDGS."
 readme = "README.md"
 requires-python = ">=3.14, <=3.15"
 dependencies = [
     "ddgs>=9.16.1",
     "dill>=0.3.9",
     "duckduckgo-search>=8.1.1",
+    "fastapi>=0.115.0",
+    "jinja2>=3.1.5",
     "langchain>=1.4.4",
     "langchain-chroma>=1.1.0",
     "langchain-community>=0.4.2",
@@ -20,13 +22,16 @@ dependencies = [
     "pymupdf>=2.1.0",
     "pypdf>=6.20.0",
     "python-dotenv>=1.2.4",
+    "python-multipart>=0.0.20",
     "pyyaml>=6.0.2",
     "rich>=14.3.0",
     "termcolor>=3.3.0",
+    "uvicorn>=0.34.0",
 ]
 
 [dependency-groups]
 dev = [
+    "httpx>=0.28.0",
     "mypy>=1.15.0",
     "pytest>=9.2.0",
     "ruff>=0.9.0",
@@ -49,7 +54,7 @@ ignore = [
 ]
 
 [tool.ruff.lint.isort]
-known-first-party = ["src"]
+known-first-party = ["src", "app"]
 
 [tool.mypy]
 explicit_package_bases = true

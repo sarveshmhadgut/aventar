@@ -1,5 +1,5 @@
 """
-corrective_rag package public API exports.
+Kestrel package public API exports.
 """
 
 from src.core import (

@@ -1,6 +1,6 @@
-# Agent Instructions and Guidelines: Corrective-RAG
+# Agent Instructions and Guidelines: aventar
 
-This document outlines the required conventions, architecture, and operational protocols for AI coding assistants working within the **Corrective-RAG** repository.
+This document outlines the required conventions, architecture, and operational protocols for AI coding assistants working within the **aventar** repository.
 
 ---
 
@@ -51,6 +51,7 @@ To mitigate prompt injection (OWASP LLM01), sensitive information disclosure (OW
 - **Always Provide an Implementation Plan**: For every coding task, implementation, refactoring, or modification, agents must ALWAYS provide an upfront implementation plan with an interactive step selection checklist before execution begins.
 - **Interactive Step Selection Checkboxes**: Prompt the user with an interactive multi-select modal (`ask_question` with `is_multi_select: true`) listing each planned action as an individual selectable checkbox.
 - **Strict Prohibition on Unsolicited/Immediate Execution**: Immediate or unsolicited execution without presenting an upfront implementation plan and obtaining the user's selected step approval is strictly prohibited. Execution is paused until the user submits their desired steps. Only proceed with the steps confirmed and selected by the user.
+- **Preservation of User Manual Changes & `[REVERT]` Marking**: Never alter, overwrite, or revert manual edits made by the user. If an implementation or fix strictly requires modifying, replacing, or reverting any manual change previously made by the user, the agent MUST explicitly prefix/tag that option as `[REVERT]` in the upfront implementation plan and interactive multi-select modal (`ask_question`). Execution is strictly prohibited on reverting actions unless explicitly approved and selected by the user.
 - **Progress Tracking & Verification**: Report progress as steps are executed, and conclude with test suite and lint verification.
 
 ---
@@ -75,15 +76,19 @@ To mitigate prompt injection (OWASP LLM01), sensitive information disclosure (OW
 
 ---
 
-## Repository Architecture (`src/` Layout)
+## Repository Architecture (`aventar/` Layout)
 
 The package follows a clean, modular `src/` layout:
 
 ```text
 Corrective-RAG/
 ├── .github/workflows/       # GitHub Actions CI & CodeQL workflows
+├── app/
+│   ├── static/css/          # Frosted-glass UI styles (style.css)
+│   ├── templates/           # Aventar RAG Web Console & WebGL2 halftone (index.html)
+│   └── app.py               # FastAPI server, REST endpoints & CSP middleware
 ├── config/
-│   ├── params.yml           # Hyperparameters, paths, and thresholds
+│   ├── params.yml           # Hyperparameters, paths, caching, and thresholds
 │   └── prompts.yml          # XML-sandboxed LLM prompts & instructions
 ├── files/
 │   ├── artifacts/           # Run catalogs & session markdown traces (.gitkeep)
@@ -100,7 +105,7 @@ Corrective-RAG/
 │   │   └── tools.py         # Resilient DuckDuckGo web search integration
 │   ├── exception/           # Custom exception hierarchy & traceback formatting
 │   ├── logger/              # Rotating file logger
-│   └── utils/               # Display, serialization, artifacts, and helpers
+│   └── utils/               # Display, cache, pdf_cleaning, serialization, artifacts, helpers
 ├── tests/                   # Complete unit test suite (pytest)
 ├── main.py                  # Driver script & CLI demo entry point
 ├── pyproject.toml           # Standalone dependencies, ruff, mypy & pytest configs
@@ -261,3 +266,11 @@ When executing relevant workflows in this repository, agents MUST consult and fo
     - Location: `/Users/sarveshmhadgut/skills/langgraph-agentic-patterns/SKILL.md`
     - Trigger: Designing or modifying LangGraph workflows, nodes, conditional routing, or evaluation graphs.
     - Enforce single-pass batch document evaluation ($O(1)$), multi-stage query formulation (dense semantic vs lexical BM25), and context refinement contracts.
+13. **Modern Web Guidance (`modern-web-guidance`)**:
+    - Location: `~/.gemini/config/plugins/modern-web-guidance-plugin/skills/modern-web-guidance/SKILL.md`
+    - Trigger: Modifying `app/templates/index.html`, `app/static/css/style.css`, or client-side JS.
+    - Search and retrieve current web platform best practices (`css`, `color`, `visual-effects`, `responsive-design`, `card`, `teaser`) before editing UI code.
+14. **Frosty Dots UI (`frosty-dots-ui`)**:
+    - Location: `/Users/sarveshmhadgut/skills/frosty-dots-ui/SKILL.md` (and `.agents/skills/frosty-dots-ui/SKILL.md`)
+    - Trigger: Building or replicating the dark frosted-glass, HUD-bracket, and halftone-dot UI design system.
+    - Enforces `in oklab` glass elevation tokens, 6-layer progressive header blur, top-anchored WebGL2 halftone flow, `2.5px`/`5px` inverted halftones, `cqi` metric cards, and WCAG/CSP compliance.

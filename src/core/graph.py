@@ -6,6 +6,7 @@ import sys
 from pathlib import Path
 
 from dotenv import load_dotenv
+from langgraph.cache.memory import InMemoryCache as LangGraphInMemoryCache
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 
@@ -38,12 +39,14 @@ from src.utils.serialization import save_workflow
 def get_workflow(
     rag_engine: RAGEngine | None = None,
     save_workflow_file: bool = False,
+    use_cache: bool = True,
 ) -> CompiledStateGraph:
     """Build and compile the Corrective RAG LangGraph workflow.
 
     Args:
         rag_engine (RAGEngine | None): Optional custom RAGEngine instance. Defaults to centralized RAG_ENGINE.
         save_workflow_file (bool): Whether to serialize workflow to files/workflow_viewer.pkl. Defaults to False.
+        use_cache (bool): Whether to attach an in-memory LangGraph cache on compilation. Defaults to True.
 
     Returns:
         CompiledStateGraph: Compiled runnable workflow graph.
@@ -92,7 +95,8 @@ def get_workflow(
         graph.add_edge("refinement", "generation")
         graph.add_edge("generation", END)
 
-        compiled_workflow: CompiledStateGraph = graph.compile()
+        graph_cache: LangGraphInMemoryCache | None = LangGraphInMemoryCache() if use_cache else None
+        compiled_workflow: CompiledStateGraph = graph.compile(cache=graph_cache)
         if save_workflow_file:
             save_workflow(compiled_workflow)
         return compiled_workflow

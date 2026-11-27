@@ -21,6 +21,7 @@ if str(ROOT) not in sys.path:
 
 from src.exception import MyException
 from src.logger import logging
+from src.utils.cache import TTLCache
 from src.utils.display import get_terminal_width
 from src.utils.helpers import load_yaml_file
 
@@ -36,6 +37,13 @@ try:
     WEB_SEARCH_CONFIG: dict[str, Any] = PARAMS.get("web_search", {})
     REGION: str = str(WEB_SEARCH_CONFIG.get("region", "us-en"))
     MAX_RESULTS: int = int(WEB_SEARCH_CONFIG.get("max_results", 5))
+
+    CACHING_CONFIG: dict[str, Any] = PARAMS.get("caching", {})
+    _WEB_SEARCH_CACHE: TTLCache[dict[str, Any]] = TTLCache(
+        max_entries=int(CACHING_CONFIG.get("web_search_max_entries", 256)),
+        ttl_seconds=float(CACHING_CONFIG.get("web_search_ttl_seconds", 600)),
+        enabled=bool(CACHING_CONFIG.get("enabled", True)),
+    )
 
     NO_RESULTS_INDICATORS: tuple[str, ...] = (
         "no results found",
@@ -129,6 +137,18 @@ def _query_ddgs(
     return str(raw_results).strip() if raw_results is not None else ""
 
 
+def clear_web_search_cache() -> int:
+    """Clear cached DuckDuckGo web search results and return evicted entry count."""
+    cleared: int = _WEB_SEARCH_CACHE.clear()
+    logging.info(f"Cleared {cleared} cached web search entries.")
+    return cleared
+
+
+def get_web_search_cache_stats() -> dict[str, Any]:
+    """Return telemetry metrics for the DuckDuckGo web search TTL cache."""
+    return _WEB_SEARCH_CACHE.stats()
+
+
 @tool(name_or_callable="web_search")
 def web_search(search_query: str) -> dict[str, Any]:
     """Search the web for information related to a query using DuckDuckGo.
@@ -148,6 +168,12 @@ def web_search(search_query: str) -> dict[str, Any]:
         web_search_config: dict[str, Any] = PARAMS.get("web_search", {})
         region: str = str(web_search_config.get("region", REGION))
         max_results: int = int(web_search_config.get("max_results", MAX_RESULTS))
+
+        cache_key: tuple[str, str, int] = (search_query.strip().lower(), region.lower(), max_results)
+        cached_result: dict[str, Any] | None = _WEB_SEARCH_CACHE.get(cache_key)
+        if cached_result is not None:
+            logging.info(f"Web search cache hit for '{search_query}'.")
+            return dict(cached_result)
 
         candidate_queries: list[str] = [search_query]
         simplified: str = simplify_search_query(search_query)
@@ -208,11 +234,13 @@ def web_search(search_query: str) -> dict[str, Any]:
             }
 
         logging.info(f"Finished executing web_search tool for {successful_query}.")
-        return {
+        result_payload: dict[str, Any] = {
             "status": "success",
             "query": successful_query,
             "response": response_text,
         }
+        _WEB_SEARCH_CACHE.set(cache_key, dict(result_payload))
+        return result_payload
 
     except Exception as e:
         error_message: str = str(e).strip().lower()
@@ -242,6 +270,8 @@ def web_search(search_query: str) -> dict[str, Any]:
 
 
 __all__: list[str] = [
+    "clear_web_search_cache",
+    "get_web_search_cache_stats",
     "simplify_search_query",
     "web_search",
 ]

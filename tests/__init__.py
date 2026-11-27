@@ -1,3 +1,3 @@
 """
-corrective_rag unit test suite package.
+Aventar unit test suite package.
 """

@@ -1,6 +1,8 @@
-# Corrective RAG – Adaptive Retrieval Evaluation and Web Fallback RAG
+# Aventar – Adaptive Retrieval Evaluation and Web Fallback RAG
 
-Corrective RAG (CRAG) turns the brittle, hallucination-prone vector search pattern into an intelligent, self-evaluating retrieval pipeline. Instead of naively feeding whatever documents a vector database returns directly into a language model, it uses LangGraph to orchestrate an adaptive workflow—evaluating document relevance against a strict scoring rubric, filtering out noise, and autonomously triggering web search fallbacks when internal knowledge falls short.
+---
+
+**Aventar** turns the typical vector-search RAG pipeline into a self-evaluating, adaptive knowledge engine. Instead of relying on a plain retrieve-and-generate loop, it uses LangGraph to orchestrate a corrective agentic workflow—combining rubric-calibrated document grading, autonomous web search fallback, and context refinement—to give you answers that are actually verified, grounded, and complete.
 
 ## Table of Contents
 
@@ -49,23 +51,27 @@ Standard naive RAG implementations suffer from five major failure modes in produ
 ## Features
 
 - **Adaptive State Machine**: Orchestrated via LangGraph with conditional routing based on document evaluation.
+- **Interactive FastAPI Web Console**: Browser UI (`app/app.py`) with runtime model/effort selection, live threshold sliders, PDF drag-and-drop ingestion, in-flight query cancellation, and security headers (per-request CSP nonces).
 - **Rubric-Calibrated Evaluator**: Grades document batches on a 0.0 to 10.0 scale into hits, misses, and ambiguous splits.
 - **Dual Query Rewriting**: Separately optimizes conversational questions into semantic vector queries and 3-to-6 keyword SEO web queries.
 - **Graceful Web Fallback**: DuckDuckGo web search integration with query simplification and transient network retry handling.
 - **Context Refinement**: Distills and de-duplicates combined vector and web search results into a clean knowledge context.
-- **Deterministic Vector Store**: Chroma persistence with PyMuPDF document extraction and UUID5 idempotent chunk hashing.
+- **Deterministic Vector Store and PDF Cleaning**: Chroma persistence with PyMuPDF extraction, noise cleaning (`pdf_cleaning.py`), and UUID5 idempotent chunk hashing.
+- **Multi-Layer TTL Caching**: Thread-safe query, web search, and LLM response caching (`src/utils/cache.py`) with cache-invalidation on document mutations.
 - **Full Observability**: Native LangSmith tracing for step-by-step token tracking, latency analysis, and node execution inspection.
 
 ## Tech Stack
 
 | Component | Technology | Role |
 | :--- | :--- | :--- |
-| **Backend** | Python 3.12+, LangGraph | Adaptive graph orchestration engine |
-| **LLM** | Google Gemini (`gemini-3.8-flash`) | Structured evaluation, query rewriting, and final synthesis |
-| **Embeddings** | Google Generative AI Embeddings (`models/gemini-embedding-2`) | Dense vector document representations |
+| **Backend** | Python 3.14+, LangGraph | Adaptive graph orchestration engine |
+| **Web Console** | FastAPI, Uvicorn, Jinja2 | Interactive control console and REST API |
+| **LLM** | Google Gemini (`gemini-3.8-flash`, `gemini-4-hydrogen`) | Structured evaluation, query rewriting, and final synthesis |
+| **Embeddings** | Google Generative AI Embeddings (`gemini-embedding-2`) | Dense vector document representations |
 | **Vector Store** | Chroma (`langchain-chroma`) | Persistent vector database with disk checkpointing |
-| **Document Parser** | PyMuPDF (`pymupdf`) | High-speed PDF ingestion and page-level metadata extraction |
+| **Document Parser** | PyMuPDF (`pymupdf`) | High-speed PDF ingestion, cleaning, and page-level metadata extraction |
 | **Tools** | DuckDuckGo (`ddgs` / `duckduckgo-search`) | Live external web search fallback |
+| **Caching** | `TTLCache`, LangChain In-Memory/SQLite Cache | Query, web search, and LLM response caching |
 | **Configuration** | PyYAML, Pydantic v2 | Declarative hyperparameters and type-safe structured schemas |
 | **Observability** | LangSmith (`langchain-core`) | End-to-end execution tracing and run inspection |
 | **Package Management** | `uv`, Ruff, MyPy | Deterministic packaging, linting, and type verification |
@@ -83,9 +89,9 @@ Standard naive RAG implementations suffer from five major failure modes in produ
   }
 }}%%
 graph TD
-    subgraph CLI ["Client & CLI Layer"]
-        USER["User Input Query<br/>(main.py)"]
-        CLI_OUT["Terminal Output Stream<br/>(src/utils/display.py)"]
+    subgraph CLI ["Client & Web Console Layer"]
+        USER["CLI Driver<br/>(main.py)"]
+        WEB_UI["FastAPI Web Console<br/>(app/app.py)"]
     end
 
     subgraph ENGINE ["LangGraph Orchestration Engine (src/core/graph.py)"]
@@ -103,7 +109,7 @@ graph TD
         PYMUPDF_PARSER["PyMuPDF Parser<br/>(files/documents/*.pdf)"]
         RECURSIVE_SPLIT["RecursiveCharacterTextSplitter<br/>(chunk_size=1000, overlap=200)"]
         CHROMA_DB[("Chroma Vector Store<br/>(chroma_store/)")]
-        GEMINI_EMBED["Google Generative AI Embeddings<br/>(models/gemini-embedding-2)"]
+        GEMINI_EMBED["Google Generative AI Embeddings<br/>(gemini-embedding-2)"]
     end
 
     subgraph EXTERNAL_TOOLS ["External Tools & Fallback (src/core/tools.py)"]
@@ -112,11 +118,13 @@ graph TD
 
     subgraph TELEMETRY ["Telemetry & Observability"]
         LANGSMITH_TRACE["LangSmith Tracing<br/>(LANGCHAIN_TRACING_V2=true)"]
-        LOGGING_SYS["Rotating File & Console Logger<br/>(src/logger.py)"]
+        LOGGING_SYS["Rotating File & Console Logger<br/>(src/logger/__init__.py)"]
     end
 
     USER --> INGEST_NODE
     USER --> REWRITE_RAG
+    WEB_UI --> INGEST_NODE
+    WEB_UI --> REWRITE_RAG
     INGEST_NODE --> PYMUPDF_PARSER
     PYMUPDF_PARSER --> RECURSIVE_SPLIT
     RECURSIVE_SPLIT --> GEMINI_EMBED
@@ -134,7 +142,6 @@ graph TD
     DDG_SEARCH --> REFINE_NODE
 
     REFINE_NODE --> GEN_NODE
-    GEN_NODE --> CLI_OUT
 
     ENGINE -.-> LANGSMITH_TRACE
     ENGINE -.-> LOGGING_SYS
@@ -151,7 +158,7 @@ graph TD
     classDef toolNode fill:#FDE6B022,stroke:#FDE6B0,color:#FFFFFF;
     classDef teleNode fill:#FEB2D922,stroke:#FEB2D9,color:#FFFFFF;
 
-    class USER,CLI_OUT clientNode;
+    class USER,WEB_UI clientNode;
     class INGEST_NODE,REWRITE_RAG,RETRIEVE_NODE,EVAL_NODE,REWRITE_WEB,SEARCH_NODE,REFINE_NODE,GEN_NODE orchNode;
     class PYMUPDF_PARSER,RECURSIVE_SPLIT,CHROMA_DB,GEMINI_EMBED storageNode;
     class DDG_SEARCH toolNode;
@@ -162,7 +169,7 @@ graph TD
 
 ### LangGraph Workflow and State Machine
 
-The master state machine is defined and compiled in [src/core/graph.py](file:///Users/sarveshmhadgut/Documents%20(Local)/GenAI/RAG/corrective_rag/src/core/graph.py):
+The master state machine is defined and compiled in [src/core/graph.py](src/core/graph.py):
 
 ```mermaid
 %%{init: {
@@ -181,7 +188,7 @@ flowchart TD
 
     subgraph RetrievalSub ["retrieval (Dense Semantic Retrieval)"]
         RAG_REWRITE["rag_query_rewriting<br/><i>Dense Vector Query Optimization</i>"]
-        RETRIEVAL["retrieval<br/><i>VectorStoreRetriever k=4</i>"]
+        RETRIEVAL["retrieval<br/><i>VectorStoreRetriever k=5</i>"]
         EVALUATION["evaluation<br/><i>Batch Grading 0.0 - 10.0 Rubric</i>"]
 
         RAG_REWRITE --> RETRIEVAL
@@ -237,7 +244,7 @@ flowchart TD
 
 ### State Schema and Delta Propagation
 
-The centralized state schema is declared as a `TypedDict` in [src/core/state.py](file:///Users/sarveshmhadgut/Documents%20(Local)/GenAI/RAG/corrective_rag/src/core/state.py):
+The centralized state schema is declared as a `TypedDict` in [src/core/state.py](src/core/state.py):
 
 ```python
 class State(TypedDict):
@@ -266,7 +273,7 @@ class State(TypedDict):
 
 ### 1. Dynamic Ingestion and Deterministic Embedding
 
-Located in [src/core/rag.py](file:///Users/sarveshmhadgut/Documents%20(Local)/GenAI/RAG/corrective_rag/src/core/rag.py):
+Located in [src/core/rag.py](src/core/rag.py):
 
 - **PyMuPDF PDF Parsing**: Extracts text from PDF files located in `files/documents/` while preserving page-level metadata (`page`, `source`, `word_count`, `character_count`).
 - **Deterministic Chunk IDs**: Splits text using `RecursiveCharacterTextSplitter(chunk_size=1000, chunk_overlap=200)` and computes deterministic UUID5 hashes based on the chunk content (`generate_uuid(name=split.page_content, as_hex=True)`).
@@ -274,7 +281,7 @@ Located in [src/core/rag.py](file:///Users/sarveshmhadgut/Documents%20(Local)/Ge
 
 ### 2. Dual-Engine Query Reformulation
 
-Located in [src/core/nodes.py](file:///Users/sarveshmhadgut/Documents%20(Local)/GenAI/RAG/corrective_rag/src/core/nodes.py):
+Located in [src/core/nodes.py](src/core/nodes.py):
 
 The system recognizes that vector cosine similarity and search engine indexers require fundamentally different query structures:
 
@@ -290,7 +297,7 @@ class WebQueryRewritingSchema(BaseModel):
 
 ### 3. Calibrated Document Evaluation and Routing Gate
 
-Located in [src/core/nodes.py](file:///Users/sarveshmhadgut/Documents%20(Local)/GenAI/RAG/corrective_rag/src/core/nodes.py) and [src/core/routing.py](file:///Users/sarveshmhadgut/Documents%20(Local)/GenAI/RAG/corrective_rag/src/core/routing.py):
+Located in [src/core/nodes.py](src/core/nodes.py) and [src/core/routing.py](src/core/routing.py):
 
 - **Scoring Rubric**: Evaluates all retrieved passages in a single structured batch call (`EvaluationSchema`), assigning calibrated scores from $0.0$ to $10.0$.
   - **Hit ($\ge 7.5$)**: Directly addresses the query with authoritative factual context.
@@ -302,7 +309,7 @@ Located in [src/core/nodes.py](file:///Users/sarveshmhadgut/Documents%20(Local)/
 
 ### 4. Autonomous Web Search Fallback
 
-Located in [src/core/tools.py](file:///Users/sarveshmhadgut/Documents%20(Local)/GenAI/RAG/corrective_rag/src/core/tools.py):
+Located in [src/core/tools.py](src/core/tools.py):
 
 - **DuckDuckGo Integration**: Uses `DDGS` to retrieve live web snippets (`region: us-en`, `max_results: 5`).
 - **Algorithmic Query Simplification**: Strips natural language question prefixes (e.g. `How does...`, `What is...`) if the initial query fails to return results.
@@ -310,7 +317,7 @@ Located in [src/core/tools.py](file:///Users/sarveshmhadgut/Documents%20(Local)/
 
 ### 5. Context Refinement and Synthesis
 
-Located in [src/core/nodes.py](file:///Users/sarveshmhadgut/Documents%20(Local)/GenAI/RAG/corrective_rag/src/core/nodes.py):
+Located in [src/core/nodes.py](src/core/nodes.py):
 
 - **Context Distillation (`refinement_node`)**: Rather than concatenating raw vector documents and raw HTML search results, the refinement node invokes Gemini with `RefinementSchema` to synthesize a concise, de-duplicated factual brief.
 - **Final Generation (`generation_node`)**: The generation prompt receives only the refined context and the original query, ensuring the final response is strictly grounded without hallucinated artifacts.
@@ -319,14 +326,14 @@ Located in [src/core/nodes.py](file:///Users/sarveshmhadgut/Documents%20(Local)/
 
 | Node / Tool | Implementation | File | Purpose | Why Not Naive Execution? |
 | :--- | :--- | :--- | :--- | :--- |
-| `ingestion` | `RAGEngine.run_ingestion_pipeline` | [rag.py](file:///Users/sarveshmhadgut/Documents%20(Local)/GenAI/RAG/corrective_rag/src/core/rag.py) | Ingests, chunks, and persists documents | Generates deterministic UUID5 hashes to prevent duplicate vectors |
-| `rag_query_rewriting` | `MODEL.with_structured_output` | [nodes.py](file:///Users/sarveshmhadgut/Documents%20(Local)/GenAI/RAG/corrective_rag/src/core/nodes.py) | Reformulates query for vector retrieval | Conversational questions score poorly on cosine similarity |
-| `retrieval` | `VectorStoreRetriever.invoke` | [nodes.py](file:///Users/sarveshmhadgut/Documents%20(Local)/GenAI/RAG/corrective_rag/src/core/nodes.py) | Fetches top-$k$ nearest document splits | Pulls relevant local knowledge candidates into graph state |
-| `evaluation` | `EvaluationSchema` batch rubric | [nodes.py](file:///Users/sarveshmhadgut/Documents%20(Local)/GenAI/RAG/corrective_rag/src/core/nodes.py) | Grades chunks from 0.0 to 10.0 | Prevents hallucination by filtering out unverified context |
-| `web_query_rewriting` | `WebQueryRewritingSchema` | [nodes.py](file:///Users/sarveshmhadgut/Documents%20(Local)/GenAI/RAG/corrective_rag/src/core/nodes.py) | Formulates 3-6 keyword SEO terms | Search engines penalize conversational paragraphs |
-| `web_search` | `DDGS().text()` via `web_search` tool | [tools.py](file:///Users/sarveshmhadgut/Documents%20(Local)/GenAI/RAG/corrective_rag/src/core/tools.py) | Fetches live web snippets | Recovers when local documentation has missing or outdated facts |
-| `refinement` | `RefinementSchema` structured output | [nodes.py](file:///Users/sarveshmhadgut/Documents%20(Local)/GenAI/RAG/corrective_rag/src/core/nodes.py) | De-duplicates & distills context | Removes promotional fluff and conflicting snippets |
-| `generation` | `GENERATION_PROMPT_TEMPLATE \| MODEL` | [nodes.py](file:///Users/sarveshmhadgut/Documents%20(Local)/GenAI/RAG/corrective_rag/src/core/nodes.py) | Synthesizes final response | Formulates an accurate, grounded answer for the user |
+| `ingestion` | `RAGEngine.run_ingestion_pipeline` | [rag.py](src/core/rag.py) | Ingests, chunks, and persists documents | Generates deterministic UUID5 hashes to prevent duplicate vectors |
+| `rag_query_rewriting` | `MODEL.with_structured_output` | [nodes.py](src/core/nodes.py) | Reformulates query for vector retrieval | Conversational questions score poorly on cosine similarity |
+| `retrieval` | `VectorStoreRetriever.invoke` | [nodes.py](src/core/nodes.py) | Fetches top-$k$ nearest document splits | Pulls relevant local knowledge candidates into graph state |
+| `evaluation` | `EvaluationSchema` batch rubric | [nodes.py](src/core/nodes.py) | Grades chunks from 0.0 to 10.0 | Prevents hallucination by filtering out unverified context |
+| `web_query_rewriting` | `WebQueryRewritingSchema` | [nodes.py](src/core/nodes.py) | Formulates 3-6 keyword SEO terms | Search engines penalize conversational paragraphs |
+| `web_search` | `DDGS().text()` via `web_search` tool | [tools.py](src/core/tools.py) | Fetches live web snippets | Recovers when local documentation has missing or outdated facts |
+| `refinement` | `RefinementSchema` structured output | [nodes.py](src/core/nodes.py) | De-duplicates & distills context | Removes promotional fluff and conflicting snippets |
+| `generation` | `GENERATION_PROMPT_TEMPLATE \| MODEL` | [nodes.py](src/core/nodes.py) | Synthesizes final response | Formulates an accurate, grounded answer for the user |
 
 ## How It Works
 
@@ -334,7 +341,7 @@ Imagine you ask: *"How does Reinforcement Learning from Human Feedback (RLHF) wo
 
 1. **Ingestion Gate (`route_ingestion`)**: The workflow checks if the Chroma vector store already exists in `chroma_store/`. If found and `use_existing: true`, it bypasses ingestion; otherwise, it parses and indexes all PDFs in `files/documents/`.
 2. **Dense Query Optimization (`rag_query_rewriting`)**: Gemini transforms the input into an optimized semantic search query, e.g.: *"Reinforcement Learning from Human Feedback RLHF reward modeling policy optimization PPO mechanism"*.
-3. **Vector Retrieval (`retrieval`)**: The retriever fetches the top-$k$ document chunks ($k=4$) from the Chroma store.
+3. **Vector Retrieval (`retrieval`)**: The retriever fetches the top-$k$ document chunks ($k=5$) from the Chroma store.
 4. **Calibrated Batch Grading (`evaluation`)**: The evaluation node scores each retrieved chunk against the rubric:
    - Chunk 1: Score $8.5$ $\rightarrow$ Classified as **Hit**.
    - Chunk 2: Score $4.0$ $\rightarrow$ Classified as **Ambiguous** (mentions policy optimization broadly, but lacks RLHF specifics).
@@ -348,52 +355,74 @@ Imagine you ask: *"How does Reinforcement Learning from Human Feedback (RLHF) wo
 
 ## Configuration Reference
 
-The application is configured through [config/params.yml](file:///Users/sarveshmhadgut/Documents%20(Local)/GenAI/RAG/corrective_rag/config/params.yml) and [config/prompts.yml](file:///Users/sarveshmhadgut/Documents%20(Local)/GenAI/RAG/corrective_rag/config/prompts.yml):
+The application is configured through [config/params.yml](config/params.yml) and [config/prompts.yml](config/prompts.yml):
 
 ```yaml
-paths:
-  files_dir: "files"
-  persist_directory: "chroma_store"
-  use_existing_store: true
-
 llm:
   model: "gemini-3.8-flash"
-  temperature: 0.2
+  thinking_level: "medium"
+  max_output_tokens: 5000
 
 embeddings:
-  model: "models/gemini-embedding-2"
+  model: "gemini-embedding-2"
 
 document_splitting:
   chunk_size: 1000
   chunk_overlap: 200
 
 retriever:
-  k: 4
   search_type: "similarity"
+  k: 5
 
 evaluation:
   hit_min_threshold: 7.5
   miss_max_threshold: 3.5
 
+paths:
+  files_dir: "files"
+  artifacts_dir: "artifacts"
+  max_artifacts_runs: 50
+  persist_directory: "chroma_store"
+  use_existing_store: true
+
+tracing:
+  enabled: true
+  project: "aventar"
+
 web_search:
   region: "us-en"
   max_results: 5
 
-tracing:
+caching:
   enabled: true
-  project: "corrective-rag"
+  query_ttl_seconds: 900
+  query_max_entries: 128
+  web_search_ttl_seconds: 600
+  web_search_max_entries: 256
+  llm_cache_enabled: true
+  llm_cache_backend: "memory"
+  llm_cache_maxsize: 512
+  llm_cache_sqlite_path: "files/cache/llm_cache.db"
+  static_max_age_seconds: 31536000
 ```
 
 ## Directory Structure
 
 ```text
-corrective_rag/
+aventar/
+├── app/
+│   ├── static/css/
+│   │   └── style.css            # Frosted-glass UI styles and halftone shaders
+│   ├── templates/
+│   │   └── index.html           # Interactive Web Console UI and WebGL2 halftone canvas
+│   └── app.py                   # FastAPI server, REST endpoints, and CSP middleware
 ├── config/
-│   ├── params.yml               # Hyperparameters, thresholds, and model configurations
-│   └── prompts.yml              # Centralized prompt templates for all workflow nodes
+│   ├── params.yml               # Hyperparameters, thresholds, caching, and model configs
+│   └── prompts.yml              # XML-sandboxed prompt templates for all workflow nodes
 ├── files/
+│   ├── artifacts/               # Run catalogs and session markdown traces
 │   ├── documents/               # Directory for source PDF documents
-│   └── workflow_viewer.pkl      # Serialized graph visualization cache
+│   └── workflows/               # Serialized LangGraph workflow dumps
 ├── src/
 │   ├── core/
 │   │   ├── graph.py             # LangGraph workflow compilation and entrypoint
@@ -401,16 +430,22 @@ corrective_rag/
 │   │   ├── rag.py               # RAGEngine, PyMuPDF ingestion, Chroma vector store
 │   │   ├── routing.py           # Conditional routing decision functions
 │   │   ├── state.py             # State TypedDict and Pydantic schemas
-│   │   └── tools.py             # DuckDuckGo web search tool with retry handling
+│   │   └── tools.py             # DuckDuckGo web search tool with retry and caching
 │   ├── utils/
+│   │   ├── artifacts.py         # Run artifact persistence and slug sanitization
+│   │   ├── cache.py             # Thread-safe TTLCache and LangChain LLM cache setup
 │   │   ├── display.py           # Terminal output formatting and width helpers
 │   │   ├── helpers.py           # YAML loading, rubric builder, UUID generator
-│   │   └── serialization.py     # Graph pickle serialization utility
-│   ├── exception.py             # Custom domain exception classes
-│   └── logger.py                # Rotating file and colored console logger
+│   │   ├── pdf_cleaning.py      # PDF text normalization and boilerplate stripping
+│   │   └── serialization.py     # Graph serialization utility
+│   ├── exception/
+│   │   └── __init__.py          # Custom domain exception hierarchy
+│   └── logger/
+│       └── __init__.py          # Rotating file and console logger
 ├── chroma_store/                # Persisted Chroma vector database files
 ├── main.py                      # CLI entrypoint and workflow demonstration
 ├── pyproject.toml               # Project metadata and dependencies
+├── run_tests.sh                 # Curated formatting, lint, type, and pytest runner
 └── README.md                    # Project documentation
 ```
 
@@ -418,13 +453,12 @@ corrective_rag/
 
 ### 1. Prerequisites and Setup
 
-Clone the repository and create a virtual environment using `uv`:
+Clone the repository and sync dependencies using `uv`:
 
 ```bash
-cd corrective_rag
-uv venv
-source .venv/bin/activate
-uv pip install -e .
+git clone https://github.com/sarveshmhadgut/aventar.git
+cd aventar
+uv sync --all-extras --dev
 ```
 
 ### 2. Configure Environment Variables
@@ -438,10 +472,10 @@ cp .env.example .env
 Ensure the following API keys are configured:
 
 ```env
-GEMINI_API_KEY=your_gemini_api_key_here
+GOOGLE_API_KEY=your_google_api_key_here
 LANGCHAIN_API_KEY=your_langsmith_api_key_here
 LANGCHAIN_TRACING_V2=true
-LANGCHAIN_PROJECT=corrective-rag
+LANGCHAIN_PROJECT=aventar
 ```
 
 > [!NOTE]
@@ -449,7 +483,7 @@ LANGCHAIN_PROJECT=corrective-rag
 
 ### 3. Add Source Documents
 
-Place any reference PDF documents into the `files/documents/` directory:
+Place any reference PDF documents into the `files/documents/` directory (or upload them directly in the Web Console):
 
 ```bash
 mkdir -p files/documents
@@ -458,13 +492,31 @@ cp /path/to/your/document.pdf files/documents/
 
 ### 4. Run the Pipeline
 
-Run the CLI pipeline using `uv`:
+Start the interactive FastAPI Web Console:
+
+```bash
+uv run uvicorn app.app:app --reload
+```
+
+Or run the CLI pipeline directly using `uv`:
 
 ```bash
 uv run python main.py
 ```
 
-To run with a custom query, edit the `user_query` string in `main.py` or invoke the compiled graph programmatically:
+#### REST API Endpoints
+
+- `GET /` — Interactive Web Console UI
+- `GET /health` — Service and vector store telemetry
+- `POST /api/query` — Execute the CRAG pipeline (`model`, `thinking_level`, `retrieval_k`, thresholds, `bypass_cache`, `request_id`)
+- `POST /api/query/cancel` — Signal cancellation for an active `request_id`
+- `GET /api/documents` — List indexed PDF sources
+- `POST /api/upload` — Upload and index a PDF document (up to 50 MB)
+- `DELETE /api/documents/{filename}` — Remove a PDF document and its vectors
+- `POST /api/reindex` — Rebuild the Chroma index with optional `chunk_size` and `chunk_overlap`
+- `GET /api/cache/stats` and `POST /api/cache/clear` — Inspect or clear runtime caches
+
+To invoke the compiled graph programmatically:
 
 ```python
 from src.core.graph import workflow

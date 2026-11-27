@@ -14,10 +14,18 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from src.core.tools import (
+    clear_web_search_cache,
+    get_web_search_cache_stats,
     simplify_search_query,
     web_search,
 )
 from src.exception import MyException
+
+
+@pytest.fixture(autouse=True)
+def reset_web_search_cache() -> None:
+    """Ensure web_search TTL cache starts clean for every test."""
+    clear_web_search_cache()
 
 
 def _mock_ddgs(return_value: Any = None, side_effect: Any = None) -> tuple[Any, MagicMock]:
@@ -148,3 +156,29 @@ def test_web_search_retries_with_simplified_query() -> None:
         assert result.get("status") == "success"
         assert result.get("query") == "Jev model"
         assert "The Jev model is a system-one decision model." in str(result.get("response"))
+
+
+def test_web_search_caches_successful_queries() -> None:
+    """Test web_search returns cached results on repeated queries without re-calling DDGS."""
+    patcher, mock_instance = _mock_ddgs(return_value=[{"body": "Cached search snippet"}])
+    with patcher:
+        first: dict[str, Any] = web_search.invoke({"search_query": "LangGraph caching"})
+        second: dict[str, Any] = web_search.invoke({"search_query": "  langgraph caching  "})
+
+        assert first.get("status") == "success"
+        assert second == first
+        assert mock_instance.text.call_count == 1
+        assert get_web_search_cache_stats().get("size") == 1
+
+
+def test_web_search_does_not_cache_errors_or_no_results() -> None:
+    """Test web_search does not cache transient network_error or no_results outcomes."""
+    patcher, mock_instance = _mock_ddgs(side_effect=Exception("ReadTimeoutError: timed out"))
+    with patcher:
+        res1: dict[str, Any] = web_search.invoke({"search_query": "transient query"})
+        res2: dict[str, Any] = web_search.invoke({"search_query": "transient query"})
+
+        assert res1.get("status") == "network_error"
+        assert res2.get("status") == "network_error"
+        assert mock_instance.text.call_count >= 2
+        assert get_web_search_cache_stats().get("size") == 0

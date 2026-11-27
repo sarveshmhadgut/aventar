@@ -44,7 +44,7 @@ try:
     DEFAULT_USE_EXISTING: bool = bool(PATHS_CONFIG.get("use_existing_store", True))
 
     LLM_CONFIG: dict[str, Any] = PARAMS.get("llm", {})
-    LLM_MODEL: str = str(LLM_CONFIG.get("model", "gemini-3.8-flash"))
+    LLM_MODEL: str = str(LLM_CONFIG.get("model", "gemini-4-hydrogen"))
 
     DEFAULT_QUERY: str = "How does Reinforcement Learning from Human Feedback (RLHF) work?"
 
@@ -77,9 +77,9 @@ def main() -> None:
         response: dict[str, Any] = workflow.invoke(
             {"query": query},
             config={
-                "run_name": "corrective_rag_run",
+                "run_name": "aventar_run",
                 "metadata": {
-                    "pipeline": "corrective_rag",
+                    "pipeline": "aventar",
                     "model": LLM_MODEL,
                 },
                 "configurable": {

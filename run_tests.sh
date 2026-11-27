@@ -78,10 +78,10 @@ else
     PYTEST_CMD=(uv run pytest)
 fi
 
-TARGETS="src/ tests/ main.py"
+TARGETS="src/ app/ tests/ main.py"
 
 echo -e "\n${BOLD}${BLUE}====================================================${NC}"
-echo -e "${BOLD}${BLUE}       CORRECTIVE-RAG TEST & VALIDATION SUITE        ${NC}"
+echo -e "${BOLD}${BLUE}         AVENTAR TEST & VALIDATION SUITE          ${NC}"
 echo -e "${BOLD}${BLUE}====================================================${NC}"
 
 if [ "$AUTO_FIX" = true ]; then
@@ -109,7 +109,7 @@ echo -e "${BLUE}==> [4/6] Linting code (ruff check)...${NC}"
 "${RUFF_CMD[@]}" check $TARGETS
 
 echo -e "${BLUE}==> [5/6] Type checking (mypy)...${NC}"
-"${MYPY_CMD[@]}" src --explicit-package-bases --ignore-missing-imports
+"${MYPY_CMD[@]}" src app --explicit-package-bases --ignore-missing-imports
 
 echo -e "${BLUE}==> [6/6] Bytecode compilation & syntax verification...${NC}"
 python3 -m compileall -q src/ tests/ main.py
@@ -122,5 +122,5 @@ LANGSMITH_TRACING="false" \
 "${PYTEST_CMD[@]}" tests/
 
 echo -e "\n${BOLD}${GREEN}====================================================${NC}"
-echo -e "${BOLD}${GREEN}  ✔ All Corrective-RAG checks passed successfully!  ${NC}"
+echo -e "${BOLD}${GREEN}  ✔ All Aventar checks passed successfully!       ${NC}"
 echo -e "${BOLD}${GREEN}====================================================${NC}\n"

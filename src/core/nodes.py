@@ -4,6 +4,7 @@ nodes.py: Execution node functions for the Corrective RAG LangGraph workflow.
 
 import os
 import sys
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -29,8 +30,9 @@ from src.core.state import (
     WebQueryRewritingSchema,
 )
 from src.core.tools import web_search
-from src.exception import MyException
+from src.exception import MyException, WorkflowCancelledError, _raise_if_cancelled
 from src.logger import logging
+from src.utils.cache import configure_llm_cache
 from src.utils.display import get_terminal_width
 from src.utils.helpers import (
     build_scoring_rubric,
@@ -62,7 +64,7 @@ try:
         os.environ.setdefault("LANGCHAIN_TRACING_V2", "true")
         os.environ.setdefault(
             "LANGCHAIN_PROJECT",
-            str(TRACING_CONFIG.get("project", "corrective-rag")),
+            str(TRACING_CONFIG.get("project", "aventar")),
         )
 
     LLM_CONFIG: dict[str, Any] = PARAMS.get("llm", {})
@@ -122,12 +124,47 @@ try:
     )
 
     MODEL: ChatGoogleGenerativeAI = ChatGoogleGenerativeAI(**LLM_CONFIG)
+    DEFAULT_LLM_MODEL: str = str(LLM_CONFIG.get("model", "gemini-3.8-flash"))
+    DEFAULT_THINKING_LEVEL: str = str(LLM_CONFIG.get("thinking_level", "medium")).strip()
+    _MODEL_CACHE: dict[str, ChatGoogleGenerativeAI] = {f"{DEFAULT_LLM_MODEL}:{DEFAULT_THINKING_LEVEL}": MODEL}
+    _MODEL_CACHE_LOCK: threading.Lock = threading.Lock()
     PARSER: StrOutputParser = StrOutputParser()
     RAG_ENGINE: RAGEngine = RAGEngine()
+    configure_llm_cache(PARAMS)
 
 except Exception as e:
     logging.info(f"Failed to initialize nodes module dependencies: {e}")
     raise MyException(e, sys) from e
+
+
+def get_llm_model(config: RunnableConfig | None = None) -> ChatGoogleGenerativeAI:
+    """Resolve the active ChatGoogleGenerativeAI instance for runtime configuration.
+
+    Args:
+        config (RunnableConfig | None): Runtime config optionally providing
+            `configurable.model` and `configurable.thinking_level`.
+
+    Returns:
+        ChatGoogleGenerativeAI: Configured model instance, defaulting to module-level MODEL.
+    """
+    configurable: dict[str, Any] = config.get("configurable", {}) if config else {}
+    requested_model: str = str(configurable.get("model") or "").strip() or DEFAULT_LLM_MODEL
+    default_thinking: str = str(LLM_CONFIG.get("thinking_level", "medium")).strip()
+    requested_thinking: str = str(configurable.get("thinking_level") or "").strip() or default_thinking
+
+    if requested_model == DEFAULT_LLM_MODEL and requested_thinking == default_thinking:
+        return MODEL
+
+    cache_key: str = f"{requested_model}:{requested_thinking}"
+    with _MODEL_CACHE_LOCK:
+        if cache_key not in _MODEL_CACHE:
+            model_kwargs: dict[str, Any] = {
+                **LLM_CONFIG,
+                "model": requested_model,
+                "thinking_level": requested_thinking,
+            }
+            _MODEL_CACHE[cache_key] = ChatGoogleGenerativeAI(**model_kwargs)
+        return _MODEL_CACHE[cache_key]
 
 
 def set_rag_engine(rag_engine: RAGEngine) -> None:
@@ -155,8 +192,10 @@ def ingestion_node(
 
     Raises:
         MyException: If document ingestion fails.
+        WorkflowCancelledError: If execution is cancelled.
     """
     try:
+        _raise_if_cancelled(config)
         configurable: dict[str, Any] = config.get("configurable", {})
         files_dirpath: Path | str = configurable.get("files_dirpath", DOCUMENTS_DIRPATH)
         persist_dirpath: Path | str = configurable.get("persist_dirpath", PERSIST_DIRPATH)
@@ -166,7 +205,10 @@ def ingestion_node(
             persist_dirpath=persist_dirpath,
         )
         RAG_ENGINE.run_ingestion_pipeline()
+        _raise_if_cancelled(config)
         return {}
+    except WorkflowCancelledError:
+        raise
     except Exception as e:
         logging.error(f"Failed to execute ingestion_node: {e}")
         raise MyException(e, sys) from e
@@ -187,13 +229,16 @@ def rag_query_rewriting_node(
 
     Raises:
         MyException: If query rewriting fails.
+        WorkflowCancelledError: If execution is cancelled.
     """
     try:
+        _raise_if_cancelled(config)
         query: str = state.get("query", "")
         if not query:
             return {"rewritten_rag_query": ""}
 
-        structured_rag_query_rewriting_model: Runnable[Any, Any] = MODEL.with_structured_output(
+        llm_model: ChatGoogleGenerativeAI = get_llm_model(config)
+        structured_rag_query_rewriting_model: Runnable[Any, Any] = llm_model.with_structured_output(
             schema=RAGQueryRewritingSchema
         )
         rewrite_chain = (RAG_QUERY_REWRITING_PROMPT_TEMPLATE | structured_rag_query_rewriting_model).with_config(
@@ -201,9 +246,12 @@ def rag_query_rewriting_node(
         )
 
         result: Any = rewrite_chain.invoke({"query": query}, config=config)
+        _raise_if_cancelled(config)
         rewritten_rag_query: str = resolve_field(result, "rewritten_query", default=query)
         return {"rewritten_rag_query": rewritten_rag_query}
 
+    except WorkflowCancelledError:
+        raise
     except Exception as e:
         logging.error(f"Failed to execute rag_query_rewriting_node: {e}")
         raise MyException(e, sys) from e
@@ -224,17 +272,27 @@ def retrieval_node(
 
     Raises:
         MyException: If vector retrieval fails.
+        WorkflowCancelledError: If execution is cancelled.
     """
     try:
+        _raise_if_cancelled(config)
         query: str = state.get("rewritten_rag_query") or state.get("query", "")
-        retriever: VectorStoreRetriever = RAG_ENGINE.get_retriever()
+        configurable: dict[str, Any] = config.get("configurable", {}) if config else {}
+        retrieval_k: Any = configurable.get("retrieval_k")
+        retriever: VectorStoreRetriever = (
+            RAG_ENGINE.get_retriever(k=int(retrieval_k)) if retrieval_k is not None else RAG_ENGINE.get_retriever()
+        )
+        retrieval_config: RunnableConfig = {**(config or {}), "run_name": "vectorstore_retrieval"}
         retrieved_documents: list[Document] = retriever.invoke(
             query,
-            config={"run_name": "vectorstore_retrieval"},
+            config=retrieval_config,
         )
+        _raise_if_cancelled(config)
         return {
             "retrieved_documents": retrieved_documents,
         }
+    except WorkflowCancelledError:
+        raise
     except Exception as e:
         logging.error(f"Failed to execute retrieval_node: {e}")
         raise MyException(e, sys) from e
@@ -255,8 +313,10 @@ def evaluation_node(
 
     Raises:
         MyException: If document grading fails.
+        WorkflowCancelledError: If execution is cancelled.
     """
     try:
+        _raise_if_cancelled(config)
         retrieved_documents: list[Document] = state.get("retrieved_documents", [])
         if not retrieved_documents:
             return {
@@ -266,7 +326,8 @@ def evaluation_node(
                 "rag_context": "",
             }
 
-        structured_evaluation_model: Runnable[Any, Any] = MODEL.with_structured_output(schema=EvaluationSchema)
+        llm_model: ChatGoogleGenerativeAI = get_llm_model(config)
+        structured_evaluation_model: Runnable[Any, Any] = llm_model.with_structured_output(schema=EvaluationSchema)
         eval_runnable = EVALUATION_PROMPT_TEMPLATE | structured_evaluation_model
         evaluation_chain: Runnable[dict[str, Any], Any] = eval_runnable.with_config(run_name="evaluation")
 
@@ -294,6 +355,7 @@ def evaluation_node(
             },
             config=config,
         )
+        _raise_if_cancelled(config)
 
         evaluations: list[DocumentGrade] = getattr(result, "evaluations", []) or []
         score_map: dict[int, float] = {}
@@ -326,6 +388,8 @@ def evaluation_node(
             "rag_context": rag_context,
         }
 
+    except WorkflowCancelledError:
+        raise
     except Exception as e:
         logging.error(f"Failed to execute evaluation_node: {e}")
         raise MyException(e, sys) from e
@@ -346,13 +410,16 @@ def web_query_rewriting_node(
 
     Raises:
         MyException: If query rewriting fails.
+        WorkflowCancelledError: If execution is cancelled.
     """
     try:
+        _raise_if_cancelled(config)
         query: str = state.get("query", "")
         if not query:
             return {"rewritten_query": ""}
 
-        structured_web_query_rewriting_model: Runnable[Any, Any] = MODEL.with_structured_output(
+        llm_model: ChatGoogleGenerativeAI = get_llm_model(config)
+        structured_web_query_rewriting_model: Runnable[Any, Any] = llm_model.with_structured_output(
             schema=WebQueryRewritingSchema
         )
         rewrite_chain = (WEB_QUERY_REWRITING_PROMPT_TEMPLATE | structured_web_query_rewriting_model).with_config(
@@ -360,9 +427,12 @@ def web_query_rewriting_node(
         )
 
         result: Any = rewrite_chain.invoke({"query": query}, config=config)
+        _raise_if_cancelled(config)
         rewritten_query: str = resolve_field(result, "rewritten_query", default=query)
         return {"rewritten_query": rewritten_query}
 
+    except WorkflowCancelledError:
+        raise
     except Exception as e:
         logging.error(f"Failed to execute web_query_rewriting_node: {e}")
         raise MyException(e, sys) from e
@@ -383,17 +453,23 @@ def web_search_node(
 
     Raises:
         MyException: If web search execution fails.
+        WorkflowCancelledError: If execution is cancelled.
     """
     try:
+        _raise_if_cancelled(config)
         query: str = state.get("rewritten_query") or state.get("query", "")
+        search_config: RunnableConfig = {**(config or {}), "run_name": "duckduckgo_web_search"}
         search_result: dict[str, Any] = web_search.invoke(
             {"search_query": query},
-            config={"run_name": "duckduckgo_web_search"},
+            config=search_config,
         )
+        _raise_if_cancelled(config)
         web_content: str = str(search_result.get("response", "")).strip()
 
         return {"web_search_context": web_content}
 
+    except WorkflowCancelledError:
+        raise
     except Exception as e:
         logging.error(f"Failed to execute web_search_node: {e}")
         raise MyException(e, sys) from e
@@ -414,9 +490,12 @@ def generation_node(
 
     Raises:
         MyException: If generation chain fails.
+        WorkflowCancelledError: If execution is cancelled.
     """
     try:
-        generation_runnable = GENERATION_PROMPT_TEMPLATE | MODEL | PARSER
+        _raise_if_cancelled(config)
+        llm_model: ChatGoogleGenerativeAI = get_llm_model(config)
+        generation_runnable = GENERATION_PROMPT_TEMPLATE | llm_model | PARSER
         generation_chain: Runnable[dict[str, Any], str] = generation_runnable.with_config(run_name="llm_generation")
 
         model_response: str = generation_chain.invoke(
@@ -426,8 +505,11 @@ def generation_node(
             },
             config=config,
         )
+        _raise_if_cancelled(config)
         return {"response": model_response}
 
+    except WorkflowCancelledError:
+        raise
     except Exception as e:
         logging.error(f"Failed to execute generation_node: {e}")
         raise MyException(e, sys) from e
@@ -448,8 +530,10 @@ def refinement_node(
 
     Raises:
         MyException: If context refinement fails.
+        WorkflowCancelledError: If execution is cancelled.
     """
     try:
+        _raise_if_cancelled(config)
         query: str = state.get("query", "")
         rag_context: str = state.get("rag_context", "")
         web_search_context: str = state.get("web_search_context", "")
@@ -458,7 +542,8 @@ def refinement_node(
         if not combined_context:
             return {"refined_context": ""}
 
-        structured_refinement_model: Runnable[Any, Any] = MODEL.with_structured_output(schema=RefinementSchema)
+        llm_model: ChatGoogleGenerativeAI = get_llm_model(config)
+        structured_refinement_model: Runnable[Any, Any] = llm_model.with_structured_output(schema=RefinementSchema)
         refinement_runnable = REFINEMENT_PROMPT_TEMPLATE | structured_refinement_model
         refinement_chain: Runnable[dict[str, Any], Any] = refinement_runnable.with_config(run_name="context_refinement")
 
@@ -469,10 +554,13 @@ def refinement_node(
             },
             config=config,
         )
+        _raise_if_cancelled(config)
 
         refined_context: str = resolve_field(result, "refined_context")
         return {"refined_context": refined_context}
 
+    except WorkflowCancelledError:
+        raise
     except Exception as e:
         logging.error(f"Failed to execute refinement_node: {e}")
         raise MyException(e, sys) from e
@@ -481,6 +569,7 @@ def refinement_node(
 __all__: list[str] = [
     "evaluation_node",
     "generation_node",
+    "get_llm_model",
     "ingestion_node",
     "rag_query_rewriting_node",
     "refinement_node",

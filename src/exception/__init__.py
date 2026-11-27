@@ -3,6 +3,8 @@ Custom exception definitions and error formatting utilities.
 """
 
 import types
+from collections.abc import Mapping
+from typing import Any
 
 
 def error_message_detail(error: Exception | str, error_detail: types.ModuleType) -> str:
@@ -63,11 +65,34 @@ class ValidationError(MyException):
     """Raised when input parameters, thresholds, or dimensions fail validation."""
 
 
+class WorkflowCancelledError(Exception):
+    """Raised when an in-flight LangGraph workflow execution is cancelled by the client."""
+
+
+def _raise_if_cancelled(config: Mapping[str, Any] | None) -> None:
+    """Abort node execution immediately if the runtime cancel_event has been triggered.
+
+    Args:
+        config (Mapping[str, Any] | None): Runtime config optionally containing `configurable.cancel_event`.
+
+    Raises:
+        WorkflowCancelledError: If cancellation was requested by the caller.
+    """
+    if not config:
+        return
+    configurable: dict[str, Any] = config.get("configurable", {})
+    cancel_event: Any = configurable.get("cancel_event")
+    if cancel_event is not None and callable(getattr(cancel_event, "is_set", None)) and cancel_event.is_set():
+        raise WorkflowCancelledError("Workflow execution cancelled by client.")
+
+
 __all__: list[str] = [
     "ConfigurationError",
     "DocumentParsingError",
     "EmbeddingError",
     "MyException",
     "ValidationError",
+    "WorkflowCancelledError",
+    "_raise_if_cancelled",
     "error_message_detail",
 ]

@@ -29,6 +29,7 @@ from src.exception import (
 from src.logger import logging
 from src.utils.display import get_terminal_width
 from src.utils.helpers import generate_uuid, load_yaml_file
+from src.utils.pdf_cleaning import clean_pdf
 
 try:
     load_dotenv()
@@ -109,8 +110,12 @@ class RAGEngine:
             self._vector_store = self.get_vector_store()
         return self._vector_store
 
-    def get_indexed_sources(self) -> set[str]:
+    def get_indexed_sources(self, sync_disk: bool = True) -> set[str]:
         """Return the set of document filenames already indexed in the vector store.
+
+        Args:
+            sync_disk (bool): If True, automatically removes orphaned chunk records
+                whose physical PDF documents no longer exist on disk.
 
         Returns:
             set[str]: Lowercase filenames of indexed documents.
@@ -125,8 +130,29 @@ class RAGEngine:
                     embedding_function=self.embedding_model,
                 )
             records: Any = self._vector_store._collection.get(include=["metadatas"])
+            all_ids: list[str] = records.get("ids", []) or []
             metadatas: list[dict[str, Any]] = records.get("metadatas", []) or []
-            return {Path(str(m.get("source", ""))).name.lower() for m in metadatas if m and m.get("source")}
+
+            disk_files: set[str] = (
+                {p.name.lower() for p in self.files_dirpath.glob("*.pdf")} if self.files_dirpath.exists() else set()
+            )
+
+            orphaned_ids: list[str] = []
+            active_sources: set[str] = set()
+
+            for chunk_id, meta in zip(all_ids, metadatas):
+                if meta and meta.get("source"):
+                    source_name: str = Path(str(meta["source"])).name.lower()
+                    if sync_disk and disk_files and source_name not in disk_files:
+                        orphaned_ids.append(chunk_id)
+                    else:
+                        active_sources.add(source_name)
+
+            if orphaned_ids:
+                logging.info(f"Purging {len(orphaned_ids)} orphaned chunk records from vector store...")
+                self._vector_store._collection.delete(ids=orphaned_ids)
+
+            return active_sources
 
         except (OSError, ValueError, KeyError, RuntimeError) as e:
             logging.info(f"Failed to check indexed sources: {e}")
@@ -147,6 +173,35 @@ class RAGEngine:
             self.files_dirpath = Path(files_dirpath)
         if persist_dirpath is not None:
             self.persist_dirpath = Path(persist_dirpath)
+
+    def _extract_pdf_pages(self, pdf_path: Path) -> list[Document]:
+        """Extract and clean page-level Document objects from a PDF file.
+
+        Args:
+            pdf_path (Path): Path to the source PDF document.
+
+        Returns:
+            list[Document]: Non-empty, preprocessed page Document instances.
+        """
+        pages: list[Document] = []
+        with pymupdf.open(pdf_path) as f:
+            for i, page in enumerate(f):
+                cleaned_text: str = clean_pdf(page.get_text())
+                if not cleaned_text:
+                    continue
+                pages.append(
+                    Document(
+                        id=generate_uuid(name=cleaned_text, as_hex=True),
+                        page_content=cleaned_text,
+                        metadata={
+                            "source": pdf_path.name,
+                            "page": i + 1,
+                            "word_count": len(re.findall(r"\w+", cleaned_text)),
+                            "character_count": len(cleaned_text),
+                        },
+                    )
+                )
+        return pages
 
     def _ingest_documents(
         self,
@@ -173,21 +228,10 @@ class RAGEngine:
             documents: list[Document] = []
 
             for file in path.rglob("*.pdf"):
-                with pymupdf.open(file) as f:
-                    for i, page in enumerate(f):
-                        text: str = page.get_text()
-                        documents.append(
-                            Document(
-                                id=generate_uuid(name=text, as_hex=True),
-                                page_content=text,
-                                metadata={
-                                    "source": str(file),
-                                    "page": i + 1,
-                                    "word_count": len(re.findall(r"\w+", text)),
-                                    "character_count": len(text),
-                                },
-                            )
-                        )
+                try:
+                    documents.extend(self._extract_pdf_pages(file))
+                except Exception as file_err:
+                    logging.info(f"Skipping unreadable or corrupt PDF document '{file.name}': {file_err}")
 
             logging.info(f"Successfully ingested {len(documents)} document pages.")
             return documents
@@ -228,13 +272,18 @@ class RAGEngine:
                 chunk_size=chunk_size,
                 chunk_overlap=chunk_overlap,
             )
-            splits: list[Document] = splitter.split_documents(documents)
+            raw_splits: list[Document] = splitter.split_documents(documents)
+            splits: list[Document] = []
 
-            for split in splits:
-                # Sanitize document text encoding to prevent downstream embedding failures
-                split.page_content = split.page_content.encode("utf-8", "ignore").decode("utf-8", "ignore")
+            for split in raw_splits:
+                # Sanitize document text encoding and trim boundary whitespace
+                cleaned_content: str = split.page_content.encode("utf-8", "ignore").decode("utf-8", "ignore").strip()
+                if not cleaned_content:
+                    continue
+                split.page_content = cleaned_content
                 # Deterministic UUID5 ensures idempotent IDs across re-index runs
-                split.id = generate_uuid(name=split.page_content, as_hex=True)
+                split.id = generate_uuid(name=cleaned_content, as_hex=True)
+                splits.append(split)
 
             logging.info(f"Successfully created {len(splits)} document splits.")
             return splits
@@ -292,42 +341,47 @@ class RAGEngine:
                         missing_documents: list[Document] = []
 
                         for pdf in missing_pdf_files:
-                            with pymupdf.open(pdf) as f:
-                                for i, page in enumerate(f):
-                                    text: str = page.get_text()
-                                    missing_documents.append(
-                                        Document(
-                                            id=generate_uuid(name=text, as_hex=True),
-                                            page_content=text,
-                                            metadata={
-                                                "source": str(pdf),
-                                                "page": i + 1,
-                                                "word_count": len(re.findall(r"\w+", text)),
-                                                "character_count": len(text),
-                                            },
-                                        )
-                                    )
+                            try:
+                                missing_documents.extend(self._extract_pdf_pages(pdf))
+                            except Exception as file_err:
+                                logging.info(f"Skipping unreadable or corrupt PDF document '{pdf.name}': {file_err}")
 
-                        chunk_size: int = int(SPLIT_CONFIG.get("chunk_size", CHUNK_SIZE))
-                        chunk_overlap: int = int(SPLIT_CONFIG.get("chunk_overlap", CHUNK_OVERLAP))
-                        missing_splits: list[Document] = self._split_documents(
-                            documents=missing_documents,
-                            chunk_size=chunk_size,
-                            chunk_overlap=chunk_overlap,
-                        )
+                        if missing_documents:
+                            chunk_size: int = int(SPLIT_CONFIG.get("chunk_size", CHUNK_SIZE))
+                            chunk_overlap: int = int(SPLIT_CONFIG.get("chunk_overlap", CHUNK_OVERLAP))
+                            missing_splits: list[Document] = self._split_documents(
+                                documents=missing_documents,
+                                chunk_size=chunk_size,
+                                chunk_overlap=chunk_overlap,
+                            )
 
-                        batch_size: int = 100
+                            batch_size: int = 100
 
-                        for start_idx in range(0, len(missing_splits), batch_size):
-                            batch: list[Document] = missing_splits[start_idx : start_idx + batch_size]
-                            batch_ids = [
-                                getattr(s, "id", None) or generate_uuid(name=s.page_content, as_hex=True) for s in batch
-                            ]
-                            self._vector_store.add_documents(documents=batch, ids=batch_ids)
+                            for start_idx in range(0, len(missing_splits), batch_size):
+                                batch: list[Document] = missing_splits[start_idx : start_idx + batch_size]
+                                batch_ids = [
+                                    getattr(s, "id", None) or generate_uuid(name=s.page_content, as_hex=True)
+                                    for s in batch
+                                ]
+                                self._vector_store.add_documents(documents=batch, ids=batch_ids)
 
-                        logging.info(f"Successfully indexed {len(missing_splits)} new splits into vector store.")
+                            logging.info(f"Successfully indexed {len(missing_splits)} new splits into vector store.")
 
             else:
+                if store_exists:
+                    logging.info(f"Clearing existing vector store at {persist_dir_str} before re-indexing...")
+                    try:
+                        clear_store: Chroma = Chroma(
+                            persist_directory=persist_dir_str,
+                            embedding_function=self.embedding_model,
+                        )
+                        existing_records: Any = clear_store._collection.get()
+                        if existing_records and existing_records.get("ids"):
+                            clear_store._collection.delete(ids=existing_records["ids"])
+                            logging.info(f"Cleared {len(existing_records['ids'])} existing chunks for fresh index.")
+                    except Exception as clear_err:
+                        logging.info(f"Notice while clearing existing collection: {clear_err}")
+
                 if documents is None:
                     logging.info("No documents provided; auto-ingesting from files directory...")
 
@@ -375,11 +429,18 @@ class RAGEngine:
             logging.info(f"Failed to embed documents into vector store: {e}")
             raise EmbeddingError(e, sys) from e
 
-    def run_ingestion_pipeline(self, files_dirpath: Path | str | None = None) -> Chroma:
+    def run_ingestion_pipeline(
+        self,
+        files_dirpath: Path | str | None = None,
+        chunk_size: int | None = None,
+        chunk_overlap: int | None = None,
+    ) -> Chroma:
         """Execute complete pipeline: ingest documents, split documents, and embed into vector store.
 
         Args:
             files_dirpath (Path | str | None): Directory containing source documents.
+            chunk_size (int | None): Optional chunk size override. Defaults to configured value.
+            chunk_overlap (int | None): Optional chunk overlap override. Defaults to configured value.
 
         Returns:
             Chroma: Active vector store after ingestion.
@@ -392,13 +453,17 @@ class RAGEngine:
             logging.info(f"Running ingestion pipeline on: {target_dirpath}...")
             documents: list[Document] = self._ingest_documents(target_dirpath)
 
-            chunk_size: int = int(SPLIT_CONFIG.get("chunk_size", CHUNK_SIZE))
-            chunk_overlap: int = int(SPLIT_CONFIG.get("chunk_overlap", CHUNK_OVERLAP))
+            resolved_chunk_size: int = (
+                chunk_size if chunk_size is not None else int(SPLIT_CONFIG.get("chunk_size", CHUNK_SIZE))
+            )
+            resolved_chunk_overlap: int = (
+                chunk_overlap if chunk_overlap is not None else int(SPLIT_CONFIG.get("chunk_overlap", CHUNK_OVERLAP))
+            )
 
             splits: list[Document] = self._split_documents(
                 documents=documents,
-                chunk_size=chunk_size,
-                chunk_overlap=chunk_overlap,
+                chunk_size=resolved_chunk_size,
+                chunk_overlap=resolved_chunk_overlap,
             )
 
             logging.info("Ingestion pipeline ran successfully.")
@@ -446,6 +511,129 @@ class RAGEngine:
         except Exception as e:
             logging.info(f"Failed to create retriever: {e}")
             raise ConfigurationError(e, sys) from e
+
+    def ingest_single_document(
+        self,
+        file_path: Path | str,
+        chunk_size: int | None = None,
+        chunk_overlap: int | None = None,
+    ) -> int:
+        """Parse, split, and embed a single PDF document into the Chroma vector store.
+
+        Args:
+            file_path (Path | str): Path to the target PDF file.
+            chunk_size (int | None): Custom chunk size. Defaults to configured value.
+            chunk_overlap (int | None): Custom chunk overlap. Defaults to configured value.
+
+        Returns:
+            int: Number of chunk splits successfully added to the vector store.
+
+        Raises:
+            ValidationError: If file does not exist or is not a PDF.
+            DocumentParsingError: If PDF parsing fails.
+            EmbeddingError: If vector store addition fails.
+        """
+        try:
+            path: Path = Path(file_path).resolve()
+            if not path.is_file():
+                raise ValidationError(f"Document file not found: {path}", sys)
+            if path.suffix.lower() != ".pdf":
+                raise ValidationError(f"Unsupported file format (expected .pdf): {path.name}", sys)
+
+            logging.info(f"Ingesting single PDF document: {path}")
+            pages: list[Document] = []
+            try:
+                pages = self._extract_pdf_pages(path)
+            except Exception as read_err:
+                logging.info(f"Failed to open/parse PDF document {path.name}: {read_err}")
+                raise DocumentParsingError(f"Failed to open/parse PDF {path.name}: {read_err}", sys) from read_err
+
+            if not pages:
+                logging.info(f"PDF document {path.name} contains no readable pages.")
+                return 0
+
+            c_size: int = chunk_size if chunk_size is not None else int(SPLIT_CONFIG.get("chunk_size", CHUNK_SIZE))
+            c_overlap: int = (
+                chunk_overlap if chunk_overlap is not None else int(SPLIT_CONFIG.get("chunk_overlap", CHUNK_OVERLAP))
+            )
+
+            splits: list[Document] = self._split_documents(
+                documents=pages,
+                chunk_size=c_size,
+                chunk_overlap=c_overlap,
+            )
+
+            store: Chroma = self.vector_store
+            batch_size: int = 100
+            for start_idx in range(0, len(splits), batch_size):
+                batch: list[Document] = splits[start_idx : start_idx + batch_size]
+                batch_ids: list[str] = [
+                    getattr(s, "id", None) or generate_uuid(name=s.page_content, as_hex=True) for s in batch
+                ]
+                store.add_documents(documents=batch, ids=batch_ids)
+
+            logging.info(f"Successfully ingested and indexed {len(splits)} splits from {path.name}.")
+            return len(splits)
+
+        except MyException:
+            raise
+        except Exception as e:
+            logging.info(f"Failed to ingest single document {file_path}: {e}")
+            raise DocumentParsingError(e, sys) from e
+
+    def remove_document(self, filename: str) -> bool:
+        """Remove a document's chunks from ChromaDB and delete its physical file.
+
+        Args:
+            filename (str): Name of the file to remove (e.g. '8.2-SQL.pdf').
+
+        Returns:
+            bool: True if removed successfully, False if document was not found.
+
+        Raises:
+            ValidationError: If filename contains invalid characters or directory traversal.
+        """
+        try:
+            safe_filename: str = Path(filename).name
+            if not safe_filename:
+                raise ValidationError("Filename cannot be empty", sys)
+
+            logging.info(f"Removing document '{safe_filename}' from vector store and disk...")
+
+            # 1. Delete matching chunk records from active Chroma vector store (case- and path-insensitive)
+            removed_from_store: bool = False
+            try:
+                store_exists: bool = self.persist_dirpath.exists() and any(self.persist_dirpath.iterdir())
+                if self._vector_store is not None or store_exists:
+                    store: Chroma = self.vector_store
+                    records: Any = store._collection.get(include=["metadatas"])
+                    matching_ids: list[str] = [
+                        chunk_id
+                        for chunk_id, meta in zip(records.get("ids", []) or [], records.get("metadatas", []) or [])
+                        if meta and Path(str(meta.get("source", ""))).name.lower() == safe_filename.lower()
+                    ]
+                    if matching_ids:
+                        store._collection.delete(ids=matching_ids)
+                        logging.info(f"Deleted {len(matching_ids)} vector chunks matching '{safe_filename}'.")
+                        removed_from_store = True
+            except Exception as chroma_err:
+                logging.info(f"Chroma delete notice for '{safe_filename}': {chroma_err}")
+
+            # 2. Delete physical document file from disk if present
+            target_file: Path = (self.files_dirpath / safe_filename).resolve()
+            removed_from_disk: bool = False
+            if target_file.is_file():
+                target_file.unlink(missing_ok=True)
+                logging.info(f"Deleted physical file: {target_file}")
+                removed_from_disk = True
+
+            return removed_from_store or removed_from_disk
+
+        except MyException:
+            raise
+        except Exception as e:
+            logging.info(f"Failed to remove document '{filename}': {e}")
+            raise MyException(e, sys) from e
 
 
 __all__: list[str] = [
