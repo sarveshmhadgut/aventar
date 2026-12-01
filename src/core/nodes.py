@@ -12,8 +12,8 @@ from dotenv import load_dotenv
 from langchain_core.documents.base import Document
 from langchain_core.output_parsers import StrOutputParser
 from langchain_core.prompts import ChatPromptTemplate
+from langchain_core.retrievers import BaseRetriever
 from langchain_core.runnables import Runnable, RunnableConfig
-from langchain_core.vectorstores.base import VectorStoreRetriever
 from langchain_google_genai import ChatGoogleGenerativeAI
 
 ROOT: Path = Path(__file__).resolve().parents[2]
@@ -279,8 +279,12 @@ def retrieval_node(
         query: str = state.get("rewritten_rag_query") or state.get("query", "")
         configurable: dict[str, Any] = config.get("configurable", {}) if config else {}
         retrieval_k: Any = configurable.get("retrieval_k")
-        retriever: VectorStoreRetriever = (
-            RAG_ENGINE.get_retriever(k=int(retrieval_k)) if retrieval_k is not None else RAG_ENGINE.get_retriever()
+        retrieval_alpha: Any = configurable.get("retrieval_alpha")
+        retrieval_rrf_k: Any = configurable.get("retrieval_rrf_k")
+        retriever: BaseRetriever = RAG_ENGINE.get_retriever(
+            k=int(retrieval_k) if retrieval_k is not None else None,
+            alpha=float(retrieval_alpha) if retrieval_alpha is not None else None,
+            rrf_k=int(retrieval_rrf_k) if retrieval_rrf_k is not None else None,
         )
         retrieval_config: RunnableConfig = {**(config or {}), "run_name": "vectorstore_retrieval"}
         retrieved_documents: list[Document] = retriever.invoke(

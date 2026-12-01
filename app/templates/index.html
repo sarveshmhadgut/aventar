@@ -50,17 +50,21 @@
             <!-- Left Sidebar: Configuration & Ingest Panels -->
             <aside class="sidebar sidebar-left" id="sidebar-left" aria-label="Pipeline controls and document inventory">
                 <!-- Configuration Panel -->
-                <section class="panel panel--config" aria-labelledby="config-heading">
+                <section class="panel panel--config panel--collapsed" id="config-panel" aria-labelledby="config-heading">
                     <div class="panel-inner">
                         <div class="panel-halftone" aria-hidden="true"></div>
                         <div class="panel-header">
                             <h2 class="panel-title" id="config-heading">
-                                <svg class="glyph-icon glyph-heading" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4.5h3"/><path d="M8.5 4.5h5"/><circle cx="7" cy="4.5" r="1.5"/><path d="M2.5 11.5h6"/><path d="M11.5 11.5h2"/><circle cx="10" cy="11.5" r="1.5"/></svg>
-                                <span>Configuration</span>
+                                <button type="button" class="panel-collapse-btn" id="config-collapse-btn" aria-expanded="false" aria-controls="sidebar-body">
+                                    <span class="btn-halftone" aria-hidden="true"></span>
+                                    <svg class="glyph-icon glyph-heading" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4.5h3"/><path d="M8.5 4.5h5"/><circle cx="7" cy="4.5" r="1.5"/><path d="M2.5 11.5h6"/><path d="M11.5 11.5h2"/><circle cx="10" cy="11.5" r="1.5"/></svg>
+                                    <span>Configuration</span>
+                                    <svg class="glyph-icon panel-chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>
+                                </button>
                             </h2>
                         </div>
 
-                        <div class="panel-body" id="sidebar-body">
+                        <div class="panel-body" id="sidebar-body" hidden>
                             <!-- Model & Generation -->
                             <div class="config-section">
                                 <div class="config-section-label">Model &amp; Generation</div>
@@ -91,6 +95,68 @@
                                 <div class="config-section-label">Retrieval &amp; Routing</div>
 
                                 <!-- Retrieval Top-K -->
+
+
+                                <div class="config-inline-pair">
+                                    <!-- Hybrid Alpha -->
+                                    <div class="param-group param-group--inline">
+                                        <div class="param-header">
+                                            <span class="tooltip-group">
+                                                <label for="retrieval-alpha-slider" tabindex="0" aria-describedby="retrieval-alpha-tooltip">Alpha</label>
+                                                <span id="retrieval-alpha-tooltip" class="tooltip-bubble" role="tooltip">Dense vs. sparse BM25 RRF weight (1.0 = dense only, 0.0 = BM25 only).</span>
+                                            </span>
+                                        </div>
+                                        <input type="range" id="retrieval-alpha-slider" min="0" max="1" step="0.05"
+                                            value="{{ default_retrieval_alpha }}" data-default="{{ default_retrieval_alpha }}"
+                                            aria-label="Hybrid Alpha" aria-valuemin="0" aria-valuemax="1" aria-valuenow="{{ default_retrieval_alpha }}">
+                                        <span class="param-value-badge" id="retrieval-alpha-val">{{ default_retrieval_alpha }}</span>
+                                    </div>
+
+                                    <!-- RRF K -->
+                                    <div class="param-group param-group--inline">
+                                        <div class="param-header">
+                                            <span class="tooltip-group">
+                                                <label for="retrieval-rrf-k-slider" tabindex="0" aria-describedby="retrieval-rrf-k-tooltip">RRF K</label>
+                                                <span id="retrieval-rrf-k-tooltip" class="tooltip-bubble" role="tooltip">Reciprocal Rank Fusion smoothing constant (lower favors top ranks).</span>
+                                            </span>
+                                        </div>
+                                        <input type="range" id="retrieval-rrf-k-slider" min="1" max="200" step="1"
+                                            value="{{ default_retrieval_rrf_k }}" data-default="{{ default_retrieval_rrf_k }}"
+                                            aria-label="RRF K" aria-valuemin="1" aria-valuemax="200" aria-valuenow="{{ default_retrieval_rrf_k }}">
+                                        <span class="param-value-badge" id="retrieval-rrf-k-val">{{ default_retrieval_rrf_k }}</span>
+                                    </div>
+                                </div>
+
+                                <div class="config-inline-pair">
+                                    <!-- Hit Min Threshold -->
+                                    <div class="param-group param-group--inline">
+                                        <div class="param-header">
+                                            <span class="tooltip-group">
+                                                <label for="hit-threshold-slider" tabindex="0" aria-describedby="hit-tooltip">Hit Min</label>
+                                                <span id="hit-tooltip" class="tooltip-bubble" role="tooltip">Score &ge; 7.5 routes directly to answer generation.</span>
+                                            </span>
+                                        </div>
+                                        <input type="range" id="hit-threshold-slider" min="0" max="10" step="0.1"
+                                            value="{{ hit_min_threshold }}" data-default="{{ hit_min_threshold }}"
+                                            aria-label="Hit Minimum Threshold" aria-valuemin="0" aria-valuemax="10" aria-valuenow="{{ hit_min_threshold }}">
+                                        <span class="param-value-badge" id="hit-threshold-val">{{ hit_min_threshold }}</span>
+                                    </div>
+
+                                    <!-- Miss Max Threshold -->
+                                    <div class="param-group param-group--inline">
+                                        <div class="param-header">
+                                            <span class="tooltip-group">
+                                                <label for="miss-threshold-slider" tabindex="0" aria-describedby="miss-tooltip">Miss Max</label>
+                                                <span id="miss-tooltip" class="tooltip-bubble" role="tooltip">Score &le; 3.5 triggers web search query rewriting.</span>
+                                            </span>
+                                        </div>
+                                        <input type="range" id="miss-threshold-slider" min="0" max="10" step="0.1"
+                                            value="{{ miss_max_threshold }}" data-default="{{ miss_max_threshold }}"
+                                            aria-label="Miss Maximum Threshold" aria-valuemin="0" aria-valuemax="10" aria-valuenow="{{ miss_max_threshold }}">
+                                        <span class="param-value-badge" id="miss-threshold-val">{{ miss_max_threshold }}</span>
+                                    </div>
+                                </div>
+
                                 <div class="param-group param-group--inline">
                                     <div class="param-header">
                                         <span class="tooltip-group">
@@ -104,62 +170,35 @@
                                     <span class="param-value-badge" id="retrieval-k-val">{{ default_retrieval_k }}</span>
                                 </div>
 
-                                <!-- Hit Min Threshold -->
-                                <div class="param-group param-group--inline">
-                                    <div class="param-header">
-                                        <span class="tooltip-group">
-                                            <label for="hit-threshold-slider" tabindex="0" aria-describedby="hit-tooltip">Hit Min</label>
-                                            <span id="hit-tooltip" class="tooltip-bubble" role="tooltip">Score &ge; 7.5 routes directly to answer generation.</span>
-                                        </span>
-                                    </div>
-                                    <input type="range" id="hit-threshold-slider" min="0" max="10" step="0.1"
-                                        value="{{ hit_min_threshold }}" data-default="{{ hit_min_threshold }}"
-                                        aria-label="Hit Minimum Threshold" aria-valuemin="0" aria-valuemax="10" aria-valuenow="{{ hit_min_threshold }}">
-                                    <span class="param-value-badge" id="hit-threshold-val">{{ hit_min_threshold }}</span>
-                                </div>
-
-                                <!-- Miss Max Threshold -->
-                                <div class="param-group param-group--inline">
-                                    <div class="param-header">
-                                        <span class="tooltip-group">
-                                            <label for="miss-threshold-slider" tabindex="0" aria-describedby="miss-tooltip">Miss Max</label>
-                                            <span id="miss-tooltip" class="tooltip-bubble" role="tooltip">Score &le; 3.5 triggers web search query rewriting.</span>
-                                        </span>
-                                    </div>
-                                    <input type="range" id="miss-threshold-slider" min="0" max="10" step="0.1"
-                                        value="{{ miss_max_threshold }}" data-default="{{ miss_max_threshold }}"
-                                        aria-label="Miss Maximum Threshold" aria-valuemin="0" aria-valuemax="10" aria-valuenow="{{ miss_max_threshold }}">
-                                    <span class="param-value-badge" id="miss-threshold-val">{{ miss_max_threshold }}</span>
-                                </div>
-
-
                             </div>
 
                             <!-- Document Indexing -->
                             <div class="config-section">
                                 <div class="config-section-label">Document Indexing</div>
-                                <div class="param-group param-group--inline">
-                                    <div class="param-header">
-                                        <span class="tooltip-group">
-                                            <label for="chunk-size-input" tabindex="0" aria-describedby="chunk-size-tooltip">Chunk Size</label>
-                                            <span id="chunk-size-tooltip" class="tooltip-bubble" role="tooltip">Max characters per PDF split used during upload or reindex.</span>
-                                        </span>
+                                <div class="config-inline-pair">
+                                    <div class="param-group param-group--inline">
+                                        <div class="param-header">
+                                            <span class="tooltip-group">
+                                                <label for="chunk-size-input" tabindex="0" aria-describedby="chunk-size-tooltip">Chunk Size</label>
+                                                <span id="chunk-size-tooltip" class="tooltip-bubble" role="tooltip">Max characters per PDF split used during upload or reindex.</span>
+                                            </span>
+                                        </div>
+                                        <input type="number" id="chunk-size-input" name="chunk_size" class="config-number-input"
+                                            min="100" max="8000" step="50" value="{{ default_chunk_size }}" data-default="{{ default_chunk_size }}"
+                                            inputmode="numeric" aria-label="Chunk Size">
                                     </div>
-                                    <input type="number" id="chunk-size-input" name="chunk_size" class="config-number-input"
-                                        min="100" max="8000" step="50" value="{{ default_chunk_size }}" data-default="{{ default_chunk_size }}"
-                                        inputmode="numeric" aria-label="Chunk Size">
-                                </div>
 
-                                <div class="param-group param-group--inline">
-                                    <div class="param-header">
-                                        <span class="tooltip-group">
-                                            <label for="chunk-overlap-input" tabindex="0" aria-describedby="chunk-overlap-tooltip">Overlap</label>
-                                            <span id="chunk-overlap-tooltip" class="tooltip-bubble" role="tooltip">Overlapping characters retained between adjacent splits (&lt; Chunk Size).</span>
-                                        </span>
+                                    <div class="param-group param-group--inline">
+                                        <div class="param-header">
+                                            <span class="tooltip-group">
+                                                <label for="chunk-overlap-input" tabindex="0" aria-describedby="chunk-overlap-tooltip">Overlap</label>
+                                                <span id="chunk-overlap-tooltip" class="tooltip-bubble" role="tooltip">Overlapping characters retained between adjacent splits (&lt; Chunk Size).</span>
+                                            </span>
+                                        </div>
+                                        <input type="number" id="chunk-overlap-input" name="chunk_overlap" class="config-number-input"
+                                            min="0" max="2000" step="25" value="{{ default_chunk_overlap }}" data-default="{{ default_chunk_overlap }}"
+                                            inputmode="numeric" aria-label="Chunk Overlap">
                                     </div>
-                                    <input type="number" id="chunk-overlap-input" name="chunk_overlap" class="config-number-input"
-                                        min="0" max="2000" step="25" value="{{ default_chunk_overlap }}" data-default="{{ default_chunk_overlap }}"
-                                        inputmode="numeric" aria-label="Chunk Overlap">
                                 </div>
                             </div>
 
@@ -175,17 +214,10 @@
                 </section>
 
                 <!-- Ingest Documents Panel -->
-                <section class="panel panel--ingest" id="ingest-panel" aria-labelledby="ingest-heading">
+                <section class="panel panel--ingest panel--collapsed" id="ingest-panel" aria-labelledby="ingest-heading">
                     <div class="panel-inner">
                         <div class="panel-halftone" aria-hidden="true"></div>
-                        <div class="panel-header">
-                            <h2 class="panel-title" id="ingest-heading">
-                                <svg class="glyph-icon glyph-heading" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4.5A1.5 1.5 0 0 1 4 3h2.3l1.2 1.5H12A1.5 1.5 0 0 1 13.5 6v6A1.5 1.5 0 0 1 12 13.5H4A1.5 1.5 0 0 1 2.5 12V4.5Z"/><path d="M8 10.5V7"/><path d="M6.5 8.5L8 7l1.5 1.5"/></svg>
-                                <span>Ingest Documents</span>
-                            </h2>
-                        </div>
-
-                        <div class="ingest-body">
+                        <div class="ingest-body" id="ingest-body" hidden>
                             <form id="upload-form" enctype="multipart/form-data">
                                 <label class="upload-dropzone" id="drop-zone" tabindex="0" role="button" aria-label="Drop PDF files or press Enter to upload">
                                     <span class="panel-halftone" aria-hidden="true"></span>
@@ -237,6 +269,17 @@
                                 </button>
                             </div>
                         </div>
+
+                        <div class="panel-header">
+                            <h2 class="panel-title" id="ingest-heading">
+                                <button type="button" class="panel-collapse-btn" id="ingest-collapse-btn" aria-expanded="false" aria-controls="ingest-body">
+                                    <span class="btn-halftone" aria-hidden="true"></span>
+                                    <svg class="glyph-icon glyph-heading" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4.5A1.5 1.5 0 0 1 4 3h2.3l1.2 1.5H12A1.5 1.5 0 0 1 13.5 6v6A1.5 1.5 0 0 1 12 13.5H4A1.5 1.5 0 0 1 2.5 12V4.5Z"/><path d="M8 10.5V7"/><path d="M6.5 8.5L8 7l1.5 1.5"/></svg>
+                                    <span>Ingest Documents</span>
+                                    <svg class="glyph-icon panel-chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>
+                                </button>
+                            </h2>
+                        </div>
                     </div>
                 </section>
 
@@ -249,57 +292,7 @@
                 <section id="results-container" class="results-container is-hidden" aria-labelledby="results-heading">
                     <h2 id="results-heading" class="visually-hidden">Execution Results</h2>
 
-                    <!-- Metrics Grid -->
-                    <div class="metrics-grid">
-                        <div class="metric-card">
-                            <span class="panel-halftone" aria-hidden="true"></span>
-                            <span class="metric-label">Retrieved Chunks</span>
-                            <span class="metric-value" id="metric-total">0</span>
-                        </div>
-                        <div class="metric-card">
-                            <span class="panel-halftone" aria-hidden="true"></span>
-                            <span class="metric-label">Hits</span>
-                            <span class="metric-value" id="metric-hits">0</span>
-                        </div>
-                        <div class="metric-card">
-                            <span class="panel-halftone" aria-hidden="true"></span>
-                            <span class="metric-label">Ambiguous</span>
-                            <span class="metric-value" id="metric-ambiguous">0</span>
-                        </div>
-                        <div class="metric-card">
-                            <span class="panel-halftone" aria-hidden="true"></span>
-                            <span class="metric-label">Misses</span>
-                            <span class="metric-value" id="metric-misses">0</span>
-                        </div>
-                    </div>
-
-                    <!-- 1. Generated Response (Featured - Expanded by default) -->
-                    <section class="accordion-section accordion-section--featured" id="section-response">
-                        <div class="accordion-section-inner">
-                            <span class="panel-halftone" aria-hidden="true"></span>
-                            <h3 class="accordion-heading">
-                                <button type="button" class="accordion-trigger" aria-expanded="true" data-section-target="section-response">
-                                    <span class="btn-halftone" aria-hidden="true"></span>
-                                    <span class="accordion-title">
-                                        <svg class="glyph-icon glyph-heading" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2l1.2 3.3L12.5 6.5 9.2 7.7 8 11l-1.2-3.3L3.5 6.5l3.3-1.2L8 2Z"/><path d="M12.5 10.5l.6 1.4 1.4.6-1.4.6-.6 1.4-.6-1.4-1.4-.6 1.4-.6.6-1.4Z"/></svg>
-                                        <span>// GENERATED RESPONSE</span>
-                                    </span>
-                                    <span class="accordion-meta">
-                                        <span class="accordion-chevron"><svg class="glyph-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg></span>
-                                    </span>
-                                </button>
-                            </h3>
-                            <div class="accordion-panel" id="panel-response">
-                                <div class="accordion-panel-inner">
-                                    <div class="raw-context-block">
-                                        <div id="response-content" class="markdown-body"></div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </section>
-
-                    <!-- 2. Rewritten RAG Query -->
+                    <!-- 1. Rewritten RAG Query -->
                     <section class="accordion-section" id="section-rewritten-rag">
                         <div class="accordion-section-inner">
                             <span class="panel-halftone" aria-hidden="true"></span>
@@ -323,7 +316,7 @@
                         </div>
                     </section>
 
-                    <!-- 3. Document Evaluation Table -->
+                    <!-- 2. Document Evaluation Table & Metrics -->
                     <section class="accordion-section" id="section-doc-eval">
                         <div class="accordion-section-inner">
                             <span class="panel-halftone" aria-hidden="true"></span>
@@ -340,6 +333,29 @@
                                 </button>
                             </h3>
                             <div class="accordion-panel accordion-panel--flush" id="panel-doc-eval" hidden="until-found">
+                                <!-- Metrics Grid -->
+                                <div class="metrics-grid">
+                                    <div class="metric-card">
+                                        <span class="panel-halftone" aria-hidden="true"></span>
+                                        <span class="metric-label">Retrieved Chunks</span>
+                                        <span class="metric-value" id="metric-total">0</span>
+                                    </div>
+                                    <div class="metric-card">
+                                        <span class="panel-halftone" aria-hidden="true"></span>
+                                        <span class="metric-label">Hits</span>
+                                        <span class="metric-value" id="metric-hits">0</span>
+                                    </div>
+                                    <div class="metric-card">
+                                        <span class="panel-halftone" aria-hidden="true"></span>
+                                        <span class="metric-label">Ambiguous</span>
+                                        <span class="metric-value" id="metric-ambiguous">0</span>
+                                    </div>
+                                    <div class="metric-card">
+                                        <span class="panel-halftone" aria-hidden="true"></span>
+                                        <span class="metric-label">Misses</span>
+                                        <span class="metric-value" id="metric-misses">0</span>
+                                    </div>
+                                </div>
                                 <div class="table-scroller">
                                     <table class="eval-table">
                                         <caption class="visually-hidden">Evaluated document chunks and rubric scores</caption>
@@ -450,6 +466,32 @@
                             <div class="accordion-panel" id="panel-refined-context" hidden="until-found">
                                 <div class="accordion-panel-inner">
                                     <div id="refined-context-content" class="raw-context-block"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- 7. Generated Response (Featured - Expanded by default) -->
+                    <section class="accordion-section accordion-section--featured" id="section-response">
+                        <div class="accordion-section-inner">
+                            <span class="panel-halftone" aria-hidden="true"></span>
+                            <h3 class="accordion-heading">
+                                <button type="button" class="accordion-trigger" aria-expanded="true" data-section-target="section-response">
+                                    <span class="btn-halftone" aria-hidden="true"></span>
+                                    <span class="accordion-title">
+                                        <svg class="glyph-icon glyph-heading" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2l1.2 3.3L12.5 6.5 9.2 7.7 8 11l-1.2-3.3L3.5 6.5l3.3-1.2L8 2Z"/><path d="M12.5 10.5l.6 1.4 1.4.6-1.4.6-.6 1.4-.6-1.4-1.4-.6 1.4-.6.6-1.4Z"/></svg>
+                                        <span>// GENERATED RESPONSE</span>
+                                    </span>
+                                    <span class="accordion-meta">
+                                        <span class="accordion-chevron"><svg class="glyph-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg></span>
+                                    </span>
+                                </button>
+                            </h3>
+                            <div class="accordion-panel" id="panel-response">
+                                <div class="accordion-panel-inner">
+                                    <div class="raw-context-block">
+                                        <div id="response-content" class="markdown-body"></div>
+                                    </div>
                                 </div>
                             </div>
                         </div>
@@ -637,12 +679,49 @@
         const chunkOverlapInput = document.getElementById('chunk-overlap-input');
         const retrievalKSlider = document.getElementById('retrieval-k-slider');
         const retrievalKVal = document.getElementById('retrieval-k-val');
+        const retrievalAlphaSlider = document.getElementById('retrieval-alpha-slider');
+        const retrievalAlphaVal = document.getElementById('retrieval-alpha-val');
+        const retrievalRrfKSlider = document.getElementById('retrieval-rrf-k-slider');
+        const retrievalRrfKVal = document.getElementById('retrieval-rrf-k-val');
         const hitSlider = document.getElementById('hit-threshold-slider');
         const hitVal = document.getElementById('hit-threshold-val');
         const missSlider = document.getElementById('miss-threshold-slider');
         const missVal = document.getElementById('miss-threshold-val');
 
         const headerModelVal = document.getElementById('header-model-val');
+
+        function initCollapsiblePanel(btnId, panelId) {
+            const btn = document.getElementById(btnId);
+            const panel = document.getElementById(panelId);
+            if (!btn || !panel) return;
+            const bodyId = btn.getAttribute('aria-controls');
+            const body = bodyId ? document.getElementById(bodyId) : null;
+
+            btn.addEventListener('click', () => {
+                const isExpanded = btn.getAttribute('aria-expanded') === 'true';
+                const nextExpanded = !isExpanded;
+                btn.setAttribute('aria-expanded', String(nextExpanded));
+
+                if (nextExpanded) {
+                    if (body) body.hidden = false;
+                    requestAnimationFrame(() => {
+                        panel.classList.remove('panel--collapsed');
+                    });
+                } else {
+                    panel.classList.add('panel--collapsed');
+                    if (body) {
+                        const transitions = body.getAnimations().filter((a) => a instanceof CSSTransition);
+                        Promise.allSettled(transitions.map((t) => t.finished)).then(() => {
+                            if (panel.classList.contains('panel--collapsed')) {
+                                body.hidden = true;
+                            }
+                        });
+                    }
+                }
+            });
+        }
+        initCollapsiblePanel('config-collapse-btn', 'config-panel');
+        initCollapsiblePanel('ingest-collapse-btn', 'ingest-panel');
 
         function getNormalizedChunkParams() {
             let chunkSize = parseInt(chunkSizeInput?.value || '1000', 10);
@@ -687,6 +766,12 @@
         function updateSliderTracks() {
             if (retrievalKSlider) {
                 retrievalKSlider.style.setProperty('--slider-progress', `${getSliderProgressPercent(retrievalKSlider)}%`);
+            }
+            if (retrievalAlphaSlider) {
+                retrievalAlphaSlider.style.setProperty('--slider-progress', `${getSliderProgressPercent(retrievalAlphaSlider)}%`);
+            }
+            if (retrievalRrfKSlider) {
+                retrievalRrfKSlider.style.setProperty('--slider-progress', `${getSliderProgressPercent(retrievalRrfKSlider)}%`);
             }
             hitSlider.style.setProperty('--slider-progress', `${getSliderProgressPercent(hitSlider)}%`);
             missSlider.style.setProperty('--slider-progress', `${getSliderProgressPercent(missSlider)}%`);
@@ -738,6 +823,24 @@
             });
         }
 
+        if (retrievalAlphaSlider && retrievalAlphaVal) {
+            retrievalAlphaSlider.addEventListener('input', (e) => {
+                const nextAlpha = parseFloat(e.target.value);
+                retrievalAlphaVal.textContent = String(nextAlpha);
+                retrievalAlphaSlider.setAttribute('aria-valuenow', String(nextAlpha));
+                updateSliderTracks();
+            });
+        }
+
+        if (retrievalRrfKSlider && retrievalRrfKVal) {
+            retrievalRrfKSlider.addEventListener('input', (e) => {
+                const nextRrfK = parseInt(e.target.value, 10);
+                retrievalRrfKVal.textContent = String(nextRrfK);
+                retrievalRrfKSlider.setAttribute('aria-valuenow', String(nextRrfK));
+                updateSliderTracks();
+            });
+        }
+
         // Sync slider badges & tracks (enforce Miss Max < Hit Min)
         hitSlider.addEventListener('input', (e) => {
             const missValue = parseFloat(missSlider.value);
@@ -765,13 +868,13 @@
         // Accordion Disclosure & Collapse-by-Default Toggle All
         const toggleAllBtn = document.getElementById('toggle-all-btn');
         const outputSections = [
-            'section-response',
             'section-rewritten-rag',
             'section-doc-eval',
             'section-rag-context',
             'section-rewritten-web',
             'section-web-context',
-            'section-refined-context'
+            'section-refined-context',
+            'section-response'
         ];
 
         function isSectionExpanded(section) {
@@ -1425,6 +1528,8 @@
         // Reset params, Ingest buttons, dropzone, Query input & submit halftone + water ripple
         [
             resetParamsBtn,
+            document.getElementById('config-collapse-btn'),
+            document.getElementById('ingest-collapse-btn'),
             dropZone,
             uploadBtn,
             document.getElementById('reindex-docs-btn'),
@@ -1454,6 +1559,18 @@
                 retrievalKSlider.value = defaultK;
                 retrievalKVal.textContent = defaultK;
                 retrievalKSlider.setAttribute('aria-valuenow', defaultK);
+            }
+            if (retrievalAlphaSlider && retrievalAlphaVal) {
+                const defaultAlpha = retrievalAlphaSlider.dataset.default || "{{ default_retrieval_alpha }}";
+                retrievalAlphaSlider.value = defaultAlpha;
+                retrievalAlphaVal.textContent = defaultAlpha;
+                retrievalAlphaSlider.setAttribute('aria-valuenow', defaultAlpha);
+            }
+            if (retrievalRrfKSlider && retrievalRrfKVal) {
+                const defaultRrfK = retrievalRrfKSlider.dataset.default || "{{ default_retrieval_rrf_k }}";
+                retrievalRrfKSlider.value = defaultRrfK;
+                retrievalRrfKVal.textContent = defaultRrfK;
+                retrievalRrfKSlider.setAttribute('aria-valuenow', defaultRrfK);
             }
             const defaultHit = hitSlider.dataset.default || "{{ hit_min_threshold }}";
             hitSlider.value = defaultHit;
@@ -1803,6 +1920,8 @@
                 model: llmModelSelect ? llmModelSelect.value : "{{ default_model }}",
                 thinking_level: llmEffortSelect ? llmEffortSelect.value : "{{ default_effort }}",
                 retrieval_k: retrievalKSlider ? parseInt(retrievalKSlider.value, 10) : Number("{{ default_retrieval_k }}"),
+                retrieval_alpha: retrievalAlphaSlider ? parseFloat(retrievalAlphaSlider.value) : Number("{{ default_retrieval_alpha }}"),
+                retrieval_rrf_k: retrievalRrfKSlider ? parseInt(retrievalRrfKSlider.value, 10) : Number("{{ default_retrieval_rrf_k }}"),
                 hit_min_threshold: parseFloat(hitSlider.value),
                 miss_max_threshold: parseFloat(missSlider.value),
                 request_id: requestId

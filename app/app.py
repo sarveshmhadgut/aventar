@@ -73,6 +73,8 @@ try:
 
     RETRIEVER_CONFIG: dict[str, Any] = PARAMS.get("retriever", {})
     DEFAULT_RETRIEVAL_K: int = int(RETRIEVER_CONFIG.get("k", 5))
+    DEFAULT_RETRIEVAL_ALPHA: float = float(RETRIEVER_CONFIG.get("alpha", 0.5))
+    DEFAULT_RETRIEVAL_RRF_K: int = int(RETRIEVER_CONFIG.get("rrf_k", 60))
 
     CACHING_CONFIG: dict[str, Any] = PARAMS.get("caching", {})
     CACHE_ENABLED: bool = bool(CACHING_CONFIG.get("enabled", True))
@@ -263,6 +265,18 @@ class QueryRequest(BaseModel):
         le=20,
         description="Top-K chunks retrieved from vector DB",
     )
+    retrieval_alpha: float = Field(
+        default=DEFAULT_RETRIEVAL_ALPHA,
+        ge=0.0,
+        le=1.0,
+        description="Hybrid dense vs sparse BM25 RRF weight",
+    )
+    retrieval_rrf_k: int = Field(
+        default=DEFAULT_RETRIEVAL_RRF_K,
+        ge=1,
+        le=200,
+        description="Reciprocal Rank Fusion constant",
+    )
     hit_min_threshold: float = Field(default=HIT_MIN_THRESHOLD, ge=0.0, le=10.0)
     miss_max_threshold: float = Field(default=MISS_MAX_THRESHOLD, ge=0.0, le=10.0)
     use_existing_store: bool = Field(default=DEFAULT_USE_EXISTING)
@@ -376,6 +390,8 @@ def index(request: Request) -> Response:
                 "default_chunk_size": DEFAULT_CHUNK_SIZE,
                 "default_chunk_overlap": DEFAULT_CHUNK_OVERLAP,
                 "default_retrieval_k": DEFAULT_RETRIEVAL_K,
+                "default_retrieval_alpha": DEFAULT_RETRIEVAL_ALPHA,
+                "default_retrieval_rrf_k": DEFAULT_RETRIEVAL_RRF_K,
                 "hit_min_threshold": HIT_MIN_THRESHOLD,
                 "miss_max_threshold": MISS_MAX_THRESHOLD,
                 "use_existing_store": DEFAULT_USE_EXISTING,
@@ -663,11 +679,13 @@ async def run_query(http_request: Request, request: QueryRequest, response: Resp
     if not clean_query:
         raise HTTPException(status_code=400, detail="Query cannot be empty.")
 
-    cache_key: tuple[str, str, str, int, float, float, bool] = (
+    cache_key: tuple[str, str, str, int, float, int, float, float, bool] = (
         clean_query.lower(),
         request.model,
         request.thinking_level,
         request.retrieval_k,
+        round(request.retrieval_alpha, 3),
+        request.retrieval_rrf_k,
         round(request.hit_min_threshold, 2),
         round(request.miss_max_threshold, 2),
         request.use_existing_store,
@@ -707,6 +725,8 @@ async def run_query(http_request: Request, request: QueryRequest, response: Resp
                 "model": request.model,
                 "thinking_level": request.thinking_level,
                 "retrieval_k": request.retrieval_k,
+                "retrieval_alpha": request.retrieval_alpha,
+                "retrieval_rrf_k": request.retrieval_rrf_k,
                 "use_existing": request.use_existing_store,
                 "files_dirpath": DOCUMENTS_DIRPATH,
                 "persist_dirpath": PERSIST_DIRPATH,

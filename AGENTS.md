@@ -271,6 +271,10 @@ When executing relevant workflows in this repository, agents MUST consult and fo
     - Trigger: Modifying `app/templates/index.html`, `app/static/css/style.css`, or client-side JS.
     - Search and retrieve current web platform best practices (`css`, `color`, `visual-effects`, `responsive-design`, `card`, `teaser`) before editing UI code.
 14. **Frosty Dots UI (`frosty-dots-ui`)**:
-    - Location: `/Users/sarveshmhadgut/skills/frosty-dots-ui/SKILL.md` (and `.agents/skills/frosty-dots-ui/SKILL.md`)
+    - Location: `/Users/sarveshmhadgut/skills/frosty-dots-ui/SKILL.md`
     - Trigger: Building or replicating the dark frosted-glass, HUD-bracket, and halftone-dot UI design system.
     - Enforces `in oklab` glass elevation tokens, 6-layer progressive header blur, top-anchored WebGL2 halftone flow, `2.5px`/`5px` inverted halftones, `cqi` metric cards, and WCAG/CSP compliance.
+15. **Generate `AGENTS.md` (`generate-agents-md`)**:
+    - Location: `/Users/sarveshmhadgut/skills/generate-agents-md/SKILL.md`
+    - Trigger: Creating, generating, updating, or auditing an `AGENTS.md` file for a repository or subdirectory.
+    - Enforces repository inspection, verified facts only, 24 KB size cap compliance, and secret-free output.

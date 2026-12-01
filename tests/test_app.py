@@ -78,9 +78,9 @@ def test_index_endpoint() -> None:
     assert 'id="reset-params-btn"' in response.text
     assert (
         response.text.index('id="llm-model-select"')
-        < response.text.index('id="retrieval-k-slider"')
         < response.text.index('id="hit-threshold-slider"')
         < response.text.index('id="miss-threshold-slider"')
+        < response.text.index('id="retrieval-k-slider"')
         < response.text.index('id="chunk-size-input"')
         < response.text.index('id="chunk-overlap-input"')
         < response.text.index('id="reset-params-btn"')
@@ -511,6 +511,25 @@ def test_query_api_forwards_runtime_model_and_retrieval_k(
     assert (
         mock_workflow.invoke.call_args.kwargs.get("config", {}).get("configurable", {}).get("thinking_level") == "high"
     )
+
+    # Changing retrieval_alpha or retrieval_rrf_k must miss cache and forward to configurable
+    res4 = client.post(
+        "/api/query",
+        json={
+            "query": "Configurable test",
+            "model": "gemini-2.5-pro",
+            "retrieval_k": 3,
+            "thinking_level": "high",
+            "retrieval_alpha": 0.75,
+            "retrieval_rrf_k": 30,
+        },
+    )
+    assert res4.status_code == 200
+    assert res4.headers.get("X-Cache") == "MISS"
+    assert mock_workflow.invoke.call_count == 4
+    configurable4 = mock_workflow.invoke.call_args.kwargs.get("config", {}).get("configurable", {})
+    assert configurable4.get("retrieval_alpha") == 0.75
+    assert configurable4.get("retrieval_rrf_k") == 30
 
 
 @patch("app.app.get_cached_rag_engine")

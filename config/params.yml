@@ -11,8 +11,10 @@ document_splitting:
   chunk_overlap: 200
 
 retriever:
-  search_type: "similarity"
+  search_type: "hybrid"
   k: 5
+  alpha: 0.5
+  rrf_k: 60
 
 evaluation:
   hit_min_threshold: 7.5

@@ -10,7 +10,10 @@ from typing import Any
 import pymupdf
 from dotenv import load_dotenv
 from langchain_chroma import Chroma
+from langchain_community.retrievers import BM25Retriever
+from langchain_core.callbacks import CallbackManagerForRetrieverRun
 from langchain_core.documents import Document
+from langchain_core.retrievers import BaseRetriever
 from langchain_core.vectorstores import VectorStoreRetriever
 from langchain_google_genai import GoogleGenerativeAIEmbeddings
 from langchain_text_splitters import RecursiveCharacterTextSplitter
@@ -60,6 +63,42 @@ try:
 except Exception as e:
     logging.info(f"Failed to initialize rag module dependencies: {e}")
     raise MyException(e, sys) from e
+
+
+class HybridRetriever(BaseRetriever):
+    """Hybrid retriever combining dense vector search and sparse BM25 via weighted RRF."""
+
+    dense_retriever: BaseRetriever
+    bm25_retriever: BM25Retriever | None = None
+    k: int = 5
+    alpha: float = 0.5
+    rrf_k: int = 60
+
+    def _get_relevant_documents(
+        self,
+        query: str,
+        *,
+        run_manager: CallbackManagerForRetrieverRun,
+    ) -> list[Document]:
+        """Fuse dense and sparse retrieval results using weighted Reciprocal Rank Fusion."""
+        dense_docs: list[Document] = self.dense_retriever.invoke(query)
+        sparse_docs: list[Document] = self.bm25_retriever.invoke(query) if self.bm25_retriever is not None else []
+
+        rrf_scores: dict[str, float] = {}
+        doc_map: dict[str, Document] = {}
+
+        for rank, doc in enumerate(dense_docs, start=1):
+            key: str = doc.id or doc.page_content
+            doc_map.setdefault(key, doc)
+            rrf_scores[key] = rrf_scores.get(key, 0.0) + self.alpha / (self.rrf_k + rank)
+
+        for rank, doc in enumerate(sparse_docs, start=1):
+            key = doc.id or doc.page_content
+            doc_map.setdefault(key, doc)
+            rrf_scores[key] = rrf_scores.get(key, 0.0) + (1.0 - self.alpha) / (self.rrf_k + rank)
+
+        ranked_keys: list[str] = sorted(rrf_scores, key=lambda key: rrf_scores[key], reverse=True)
+        return [doc_map[key] for key in ranked_keys[: self.k]]
 
 
 class RAGEngine:
@@ -483,29 +522,70 @@ class RAGEngine:
         """
         return self._embed_documents(documents=None, force_recreate=False)
 
-    def get_retriever(self, k: int | None = None) -> VectorStoreRetriever:
-        """Retrieve documents directly without passing vector_store as an argument.
+    def get_retriever(
+        self,
+        k: int | None = None,
+        alpha: float | None = None,
+        rrf_k: int | None = None,
+    ) -> BaseRetriever:
+        """Retrieve documents using hybrid (dense + BM25 RRF) or similarity search.
 
         Args:
             k (int | None): Number of documents to retrieve. Defaults to configured value.
+            alpha (float | None): Weight for dense vs sparse RRF (0.0-1.0). Defaults to configured value.
+            rrf_k (int | None): Reciprocal Rank Fusion constant. Defaults to configured value.
 
         Returns:
-            VectorStoreRetriever: Configured retriever instance.
+            BaseRetriever: Configured retriever instance.
 
         Raises:
             ConfigurationError: If retriever construction fails.
         """
         try:
             k_value: int = k if k is not None else int(RETRIEVER_CONFIG.get("k", SEARCH_K))
-            search_type: str = str(RETRIEVER_CONFIG.get("search_type", "similarity"))
-            logging.info(f"Configuring retriever (k={k_value}, search_type={search_type})...")
+            search_type: str = str(RETRIEVER_CONFIG.get("search_type", "hybrid"))
+            alpha_value: float = alpha if alpha is not None else float(RETRIEVER_CONFIG.get("alpha", 0.5))
+            rrf_k_value: int = rrf_k if rrf_k is not None else int(RETRIEVER_CONFIG.get("rrf_k", 60))
 
-            retriever: VectorStoreRetriever = self.vector_store.as_retriever(
-                search_type=search_type,
+            logging.info(
+                f"Configuring retriever (k={k_value}, search_type={search_type}, "
+                f"alpha={alpha_value}, rrf_k={rrf_k_value})..."
+            )
+
+            dense_search_type: str = "similarity" if search_type == "hybrid" else search_type
+            dense_retriever: VectorStoreRetriever = self.vector_store.as_retriever(
+                search_type=dense_search_type,
                 search_kwargs={"k": k_value},
             )
 
-            logging.info("Retriever configured.")
+            if search_type != "hybrid":
+                logging.info("Retriever configured.")
+                return dense_retriever
+
+            records: Any = self.vector_store._collection.get(include=["documents", "metadatas"])
+            raw_docs: list[str] = records.get("documents", []) or []
+            raw_metas: list[dict[str, Any]] = records.get("metadatas", []) or []
+            raw_ids: list[str] = records.get("ids", []) or []
+
+            corpus_docs: list[Document] = [
+                Document(id=doc_id, page_content=content, metadata=meta or {})
+                for doc_id, content, meta in zip(raw_ids, raw_docs, raw_metas)
+                if content
+            ]
+
+            bm25_retriever: BM25Retriever | None = (
+                BM25Retriever.from_documents(corpus_docs, k=k_value) if corpus_docs else None
+            )
+
+            retriever: HybridRetriever = HybridRetriever(
+                dense_retriever=dense_retriever,
+                bm25_retriever=bm25_retriever,
+                k=k_value,
+                alpha=alpha_value,
+                rrf_k=rrf_k_value,
+            )
+
+            logging.info("Hybrid retriever configured.")
             return retriever
 
         except Exception as e:
@@ -637,5 +717,6 @@ class RAGEngine:
 
 
 __all__: list[str] = [
+    "HybridRetriever",
     "RAGEngine",
 ]
