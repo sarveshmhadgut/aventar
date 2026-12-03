@@ -102,7 +102,7 @@ def get_workflow(
         return compiled_workflow
 
     except Exception as e:
-        logging.error(f"Failed to assemble workflow: {e}")
+        logging.info(f"Failed to assemble workflow: {e}")
         raise MyException(e, sys) from e
 
 

@@ -29,6 +29,9 @@ logs/
 **/files/artifacts/**
 !**/files/artifacts/
 !**/files/artifacts/.gitkeep
+**/files/cache/**
+!**/files/cache/
+!**/files/cache/.gitkeep
 **/files/documents/**
 !**/files/documents/
 !**/files/documents/.gitkeep

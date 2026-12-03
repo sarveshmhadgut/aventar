@@ -115,7 +115,7 @@ def test_save_run_artifacts_directory_structure_and_files(tmp_path: Path) -> Non
     assert metadata.get("query") == query
     assert metadata.get("rewritten_rag_query") == "transformer attention quadratic complexity mechanism"
     assert metadata.get("rewritten_query") == "transformer attention mamba state space complexity"
-    assert metadata.get("routing_decision") == "generation"
+    assert metadata.get("routing_decision") == "search_web"
     counts: dict[str, int] = metadata.get("counts", {})  # type: ignore[assignment]
     assert counts.get("retrieved_documents") == 3
     assert counts.get("hit_documents") == 1
@@ -202,3 +202,29 @@ def test_prune_old_artifacts_retention_limit(tmp_path: Path) -> None:
     # Remaining 50 (run_05 through run_54) must exist
     for i in range(5, 55):
         assert (tmp_path / created_directories[i].name).exists()
+
+
+def test_save_run_artifacts_refinement_routing_and_runtime_model(tmp_path: Path) -> None:
+    """Test save_run_artifacts records 'refinement' when only hits exist and honors runtime model."""
+    doc_hit: Document = Document(
+        page_content="Direct answer.",
+        metadata={"source": "doc.pdf", "page": 1, "score": 9.0},
+    )
+    mock_state: dict[str, object] = {
+        "rag_context": "Direct answer.",
+        "refined_context": "Direct answer.",
+        "response": "Direct answer.",
+        "retrieved_documents": [doc_hit],
+        "hit_documents": [doc_hit],
+        "ambiguous_documents": [],
+        "miss_documents": [],
+    }
+    run_dirpath: Path = save_run_artifacts(
+        query="Direct question",
+        state=mock_state,
+        artifacts_dirpath=tmp_path,
+        model="gemini-4-hydrogen",
+    )
+    metadata: dict[str, object] = json.loads((run_dirpath / "metadata.json").read_text(encoding="utf-8"))
+    assert metadata.get("routing_decision") == "refinement"
+    assert metadata.get("model") == "gemini-4-hydrogen"

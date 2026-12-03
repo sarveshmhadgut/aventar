@@ -197,8 +197,8 @@ Corrective-RAG/
 
 - **Standardized Mock Credentials**:
   Always use the repository's preferred mock credentials across local test executions and CI workflows:
-  - `GOOGLE_API_KEY: "goofy-ahh-google-key"`
-  - `LANGCHAIN_API_KEY: "goofy-ahh-langchain-key"`
+  - `GOOGLE_API_KEY: "mock-google-api-key"`
+  - `LANGCHAIN_API_KEY: "mock-langchain-api-key"`
 
 Before committing changes:
 

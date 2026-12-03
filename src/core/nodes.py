@@ -210,7 +210,7 @@ def ingestion_node(
     except WorkflowCancelledError:
         raise
     except Exception as e:
-        logging.error(f"Failed to execute ingestion_node: {e}")
+        logging.info(f"Failed to execute ingestion_node: {e}")
         raise MyException(e, sys) from e
 
 
@@ -253,7 +253,7 @@ def rag_query_rewriting_node(
     except WorkflowCancelledError:
         raise
     except Exception as e:
-        logging.error(f"Failed to execute rag_query_rewriting_node: {e}")
+        logging.info(f"Failed to execute rag_query_rewriting_node: {e}")
         raise MyException(e, sys) from e
 
 
@@ -298,7 +298,7 @@ def retrieval_node(
     except WorkflowCancelledError:
         raise
     except Exception as e:
-        logging.error(f"Failed to execute retrieval_node: {e}")
+        logging.info(f"Failed to execute retrieval_node: {e}")
         raise MyException(e, sys) from e
 
 
@@ -395,7 +395,7 @@ def evaluation_node(
     except WorkflowCancelledError:
         raise
     except Exception as e:
-        logging.error(f"Failed to execute evaluation_node: {e}")
+        logging.info(f"Failed to execute evaluation_node: {e}")
         raise MyException(e, sys) from e
 
 
@@ -438,7 +438,7 @@ def web_query_rewriting_node(
     except WorkflowCancelledError:
         raise
     except Exception as e:
-        logging.error(f"Failed to execute web_query_rewriting_node: {e}")
+        logging.info(f"Failed to execute web_query_rewriting_node: {e}")
         raise MyException(e, sys) from e
 
 
@@ -475,7 +475,7 @@ def web_search_node(
     except WorkflowCancelledError:
         raise
     except Exception as e:
-        logging.error(f"Failed to execute web_search_node: {e}")
+        logging.info(f"Failed to execute web_search_node: {e}")
         raise MyException(e, sys) from e
 
 
@@ -515,7 +515,7 @@ def generation_node(
     except WorkflowCancelledError:
         raise
     except Exception as e:
-        logging.error(f"Failed to execute generation_node: {e}")
+        logging.info(f"Failed to execute generation_node: {e}")
         raise MyException(e, sys) from e
 
 
@@ -566,7 +566,7 @@ def refinement_node(
     except WorkflowCancelledError:
         raise
     except Exception as e:
-        logging.error(f"Failed to execute refinement_node: {e}")
+        logging.info(f"Failed to execute refinement_node: {e}")
         raise MyException(e, sys) from e
 
 

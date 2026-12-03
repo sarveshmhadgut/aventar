@@ -39,8 +39,8 @@ jobs:
 
       - name: Run tests (pytest)
         env:
-          GOOGLE_API_KEY: "goofy-ahh-google-key"
-          LANGCHAIN_API_KEY: "goofy-ahh-langchain-key"
+          GOOGLE_API_KEY: "mock-google-api-key"
+          LANGCHAIN_API_KEY: "mock-langchain-api-key"
         run: uv run pytest tests
 
       - name: Verify Python bytecode compilation

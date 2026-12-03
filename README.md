@@ -472,9 +472,9 @@ cp .env.example .env
 Ensure the following API keys are configured:
 
 ```env
-GOOGLE_API_KEY=your_google_api_key_here
-LANGCHAIN_API_KEY=your_langsmith_api_key_here
-LANGCHAIN_TRACING_V2=true
+GOOGLE_API_KEY="your-google-gemini-api-key"
+LANGCHAIN_API_KEY="your-langsmith-api-key"
+LANGCHAIN_TRACING_V2="true"
 LANGCHAIN_PROJECT=aventar
 ```
 

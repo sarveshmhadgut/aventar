@@ -56,7 +56,7 @@ def route_ingestion(
         return "skip_ingestion" if use_existing else "initiate_ingestion"
 
     except Exception as e:
-        logging.error(f"Failed to evaluate route_ingestion: {e}")
+        logging.info(f"Failed to evaluate route_ingestion: {e}")
         raise MyException(e, sys) from e
 
 
@@ -81,7 +81,7 @@ def route_web_search(state: State) -> Literal["refinement", "search_web"]:
         return "refinement"
 
     except Exception as e:
-        logging.error(f"Failed to evaluate route_web_search: {e}")
+        logging.info(f"Failed to evaluate route_web_search: {e}")
         raise MyException(e, sys) from e
 
 

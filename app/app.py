@@ -754,7 +754,7 @@ async def run_query(http_request: Request, request: QueryRequest, response: Resp
 
         # Persist execution artifacts to files/artifacts/
         try:
-            save_run_artifacts(query=clean_query, state=workflow_output)
+            save_run_artifacts(query=clean_query, state=workflow_output, model=request.model)
         except Exception as artifact_err:
             logging.info(f"Non-critical artifact save error for run {run_id}: {artifact_err}")
 
@@ -799,7 +799,7 @@ async def run_query(http_request: Request, request: QueryRequest, response: Resp
 
 
 if __name__ == "__main__":
-    uvicorn.run("app.app:app", host="0.0.0.0", port=8000, reload=True)
+    uvicorn.run("app.app:app", host="127.0.0.1", port=8000, reload=True)
 
 __all__: list[str] = [
     "CancelQueryRequest",

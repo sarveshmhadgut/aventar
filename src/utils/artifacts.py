@@ -95,7 +95,7 @@ def prune_old_artifacts(
                 deleted_names.append(directory.name)
                 logging.info(f"Pruned old run artifact: {directory.name}")
             except OSError as error:
-                logging.warning(f"Failed to prune old artifact directory {directory}: {error}")
+                logging.info(f"Failed to prune old artifact directory {directory}: {error}")
 
     return deleted_names
 
@@ -183,6 +183,7 @@ def save_run_artifacts(
     state: dict[str, Any],
     artifacts_dirpath: Path | str = ARTIFACTS_DIRPATH,
     max_runs: int = MAX_ARTIFACTS_RUNS,
+    model: str | None = None,
 ) -> Path:
     """Save execution artifacts for a workflow run into structured directories.
 
@@ -258,7 +259,12 @@ def save_run_artifacts(
     retrieved_documents: list[Document] = state.get("retrieved_documents", [])
 
     routing_decision: str = (
-        "generation" if bool(hit_documents) else ("search_web" if bool(web_search_context) else "generation")
+        "search_web" if (not hit_documents or miss_documents or ambiguous_documents) else "refinement"
+    )
+    resolved_model: str = (
+        str(model).strip()
+        if model and str(model).strip()
+        else str(PARAMS.get("llm", {}).get("model", "gemini-4-hydrogen"))
     )
 
     metadata: dict[str, Any] = {
@@ -268,7 +274,7 @@ def save_run_artifacts(
         "timestamp": datetime.now().isoformat(),
         "run_dirname": run_dirname,
         "routing_decision": routing_decision,
-        "model": PARAMS.get("llm", {}).get("model", "gemini-4-hydrogen"),
+        "model": resolved_model,
         "counts": {
             "retrieved_documents": len(retrieved_documents),
             "hit_documents": len(hit_documents),

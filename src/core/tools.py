@@ -213,7 +213,7 @@ def web_search(search_query: str) -> dict[str, Any]:
 
         # If network failures occurred and no successful response was obtained, report network_error
         if not response_text and last_network_error is not None:
-            logging.warning(
+            logging.info(
                 f"Web search encountered transient network failure for query '{search_query}': {last_network_error}. "
                 "Gracefully returning empty search context."
             )
@@ -254,7 +254,7 @@ def web_search(search_query: str) -> dict[str, Any]:
 
         # Graceful network degradation: catch transient DNS, timeouts, or rate limits without crashing the graph
         if any(indicator in error_message for indicator in TRANSIENT_NETWORK_INDICATORS):
-            logging.warning(
+            logging.info(
                 f"Web search encountered transient network failure for query '{search_query}': {e}. "
                 "Gracefully returning empty search context."
             )
@@ -265,7 +265,7 @@ def web_search(search_query: str) -> dict[str, Any]:
                 "error": str(e),
             }
 
-        logging.error(f"Failed to execute web_search tool: {e}")
+        logging.info(f"Failed to execute web_search tool: {e}")
         raise MyException(e, sys) from e
 
 

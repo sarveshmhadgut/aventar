@@ -106,7 +106,7 @@ def save_workflow(
                 png_bytes = raw_graph.draw_mermaid_png()
             # Gracefully handle network timeouts from external Mermaid rendering services (e.g. mermaid.ink)
             except (ValueError, OSError, ConnectionError, RuntimeError) as render_error:
-                logging.warning(f"Could not render Mermaid PNG via external API: {render_error}")
+                logging.info(f"Could not render Mermaid PNG via external API: {render_error}")
         mermaid_syntax: str = raw_graph.draw_mermaid() if hasattr(raw_graph, "draw_mermaid") else ""
 
         viewer: WorkflowViewer = WorkflowViewer(png_bytes=png_bytes, mermaid_syntax=mermaid_syntax)

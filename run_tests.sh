@@ -112,11 +112,11 @@ echo -e "${BLUE}==> [5/6] Type checking (mypy)...${NC}"
 "${MYPY_CMD[@]}" src app --explicit-package-bases --ignore-missing-imports
 
 echo -e "${BLUE}==> [6/6] Bytecode compilation & syntax verification...${NC}"
-python3 -m compileall -q src/ tests/ main.py
+python3 -m compileall -q src/ app/ tests/ main.py
 
 echo -e "${BLUE}==> [Pytest] Running unit test suite...${NC}"
-GOOGLE_API_KEY="${GOOGLE_API_KEY:-goofy-ahh-google-key}" \
-LANGCHAIN_API_KEY="${LANGCHAIN_API_KEY:-goofy-ahh-langchain-key}" \
+GOOGLE_API_KEY="${GOOGLE_API_KEY:-mock-google-api-key}" \
+LANGCHAIN_API_KEY="${LANGCHAIN_API_KEY:-mock-langchain-api-key}" \
 LANGCHAIN_TRACING_V2="false" \
 LANGSMITH_TRACING="false" \
 "${PYTEST_CMD[@]}" tests/

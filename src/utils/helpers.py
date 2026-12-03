@@ -67,7 +67,7 @@ def load_yaml_file(filepath: Path | str = PARAMS_FILEPATH) -> dict[str, Any]:
             content: Any = yaml.safe_load(f)
             return content if isinstance(content, dict) else {}
     except (yaml.YAMLError, OSError) as e:
-        logging.error(f"Error parsing YAML {path}: {e}")
+        logging.info(f"Error parsing YAML {path}: {e}")
         return {}
 
 
